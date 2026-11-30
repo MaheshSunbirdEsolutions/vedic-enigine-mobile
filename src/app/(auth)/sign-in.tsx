@@ -9,6 +9,7 @@ import { useAppAuth } from "@/auth/useAppAuth";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { EmailVerifyStep } from "@/components/auth/EmailVerifyStep";
 import { GoogleButton } from "@/components/auth/GoogleButton";
+import { LegalLinks } from "@/components/LegalLinks";
 import { Button, InlineError, Text, TextField } from "@/components/ui";
 import { useI18n } from "@/i18n/I18nProvider";
 import { makeStyles, spacing } from "@/theme";
@@ -167,6 +168,7 @@ function ConfiguredSignIn({ onBack }: { onBack: () => void }) {
             label={t("auth_sign_up")}
             onPress={() => router.replace({ pathname: "/(auth)/sign-up", params })}
           />
+          <LegalLinks compact />
         </>
       )}
     >

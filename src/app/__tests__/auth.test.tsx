@@ -1,10 +1,11 @@
-import { Alert } from "react-native";
+import { Alert, Linking } from "react-native";
 import * as clerk from "@clerk/expo";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError, errorMessageKey } from "@/api/errors";
 import { HeaderActions } from "@/components/HeaderActions";
 import { BirthForm } from "@/components/kundli/BirthForm";
 import { AskTab } from "@/components/tabs/AskTab";
+import { env } from "@/config/env";
 import { renderWithProviders } from "@/test/render";
 import KundlisScreen from "../(tabs)/index";
 import SettingsScreen from "../(tabs)/settings";
@@ -230,5 +231,28 @@ describe("Standalone SignInScreen and SignUpScreen flows", () => {
 
     await waitFor(() => expect(signUpObj.finalize).toHaveBeenCalledTimes(1));
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Legal & Support links", () => {
+  it("opens exact Privacy Policy, Terms of Service, and support email URLs from Settings and Auth", async () => {
+    const openSpy = jest.spyOn(Linking, "openURL").mockResolvedValueOnce(undefined as never).mockResolvedValueOnce(undefined as never).mockResolvedValueOnce(undefined as never);
+
+    await renderWithProviders(<SettingsScreen />);
+    expect(screen.getByText(env.privacyPolicyUrl)).toBeTruthy();
+    expect(screen.getByText(env.termsOfServiceUrl)).toBeTruthy();
+    expect(screen.getByTestId("legal-support-email")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("settings-privacy-policy"));
+    expect(openSpy).toHaveBeenCalledWith(env.privacyPolicyUrl);
+
+    await fireEvent.press(screen.getByTestId("settings-terms-of-service"));
+    expect(openSpy).toHaveBeenCalledWith(env.termsOfServiceUrl);
+
+    await renderWithProviders(<SignInScreen />, {
+      auth: { isConfigured: true, isLoaded: true, isSignedIn: false },
+    });
+    await fireEvent.press(screen.getByTestId("auth-privacy-policy"));
+    expect(openSpy).toHaveBeenCalledWith(env.privacyPolicyUrl);
   });
 });

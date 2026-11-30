@@ -131,6 +131,11 @@ export const MOBILE: Record<Lang, Table> = {
     notif_test_scheduled: "Test notification will arrive in 5 seconds.",
     notif_next_today: "Today",
     notif_next_tomorrow: "Tomorrow",
+    legal_title: "Legal & Support",
+    legal_privacy: "Privacy Policy",
+    legal_terms: "Terms of Service",
+    legal_contact_email: "Email",
+    legal_contact_address: "Address",
   },
   hi: {
     engine_down: "वैदिक इंजन से संपर्क नहीं हो पा रहा। देखें कि इंजन चल रहा है और सेटिंग्स में दिया इंजन URL इस फ़ोन से पहुँच में है।",
@@ -251,6 +256,11 @@ export const MOBILE: Record<Lang, Table> = {
     notif_test_scheduled: "परीक्षण सूचना 5 सेकंड में आएगी।",
     notif_next_today: "आज",
     notif_next_tomorrow: "कल",
+    legal_title: "कानूनी व सहायता",
+    legal_privacy: "गोपनीयता नीति",
+    legal_terms: "सेवा की शर्तें",
+    legal_contact_email: "ईमेल",
+    legal_contact_address: "पता",
   },
 };
 

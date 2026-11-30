@@ -67,6 +67,8 @@
           "web": true
         }
       },
+      "privacyPolicyUrl": "https://vedic-engine-eight.vercel.app/privacy-policy",
+      "termsOfServiceUrl": "https://vedic-engine-eight.vercel.app/terms-of-service",
       "eas": {
         "projectId": "74340c34-1faa-4073-ab20-6dd257b8ba66"
       }
