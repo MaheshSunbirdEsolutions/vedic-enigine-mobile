@@ -148,12 +148,21 @@ export function TransitsTable({
   );
 }
 
-export function YogaCautionChips({ yogas, cautions }: { yogas?: string[]; cautions?: string[] }) {
-  if (!yogas?.length && !cautions?.length) return null;
+export function YogaCautionChips({
+  yogas,
+  cautions,
+  extra,
+}: {
+  yogas?: string[];
+  cautions?: string[];
+  extra?: ReactNode;
+}) {
+  if (!yogas?.length && !cautions?.length && !extra) return null;
   return (
     <Chips>
       {yogas?.map((y) => <Chip key={y} tone="good" label={y} />)}
       {cautions?.map((c) => <Chip key={c} tone="bad" label={c} />)}
+      {extra}
     </Chips>
   );
 }

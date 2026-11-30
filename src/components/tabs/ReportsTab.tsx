@@ -5,6 +5,7 @@
  */
 import { useState } from "react";
 import { View } from "react-native";
+import { useAppAuth } from "@/auth/useAppAuth";
 import { DateField } from "@/components/form/DateField";
 import { DailyView } from "@/components/horoscope/DailyView";
 import {
@@ -45,6 +46,7 @@ const YEAR_REPORTS: ReportKey[] = ["yearpred", "varsh"];
 
 export function ReportsTab({ kundli }: { kundli: Kundli }) {
   const { t, T, lang } = useI18n();
+  const { email } = useAppAuth();
   const s = useStyles();
   const [rep, setRep] = useState<ReportKey>("simple");
   const [year, setYear] = useState(() => new Date().getFullYear());
@@ -118,7 +120,17 @@ export function ReportsTab({ kundli }: { kundli: Kundli }) {
           <QueryView query={simple} skeleton={<SkeletonCards count={4} />}>{(r) => <SimpleReportView report={r} />}</QueryView>
         ) : isDaily ? (
           <QueryView query={daily} skeleton={<SkeletonCards count={4} lines={4} />}>
-            {(r) => <DailyView r={r} kundli={kundli} onSelectDay={setDay} />}
+            {(r) => (
+              <DailyView
+                r={r}
+                kundli={kundli}
+                chart={chart}
+                userEmail={email}
+                lockToUserEmail={Boolean(email)}
+                showAllDetails
+                onSelectDay={setDay}
+              />
+            )}
           </QueryView>
         ) : (
           <QueryView query={detailed} skeleton={<SkeletonCards count={4} lines={4} />}>

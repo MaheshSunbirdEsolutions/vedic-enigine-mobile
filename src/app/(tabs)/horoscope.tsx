@@ -1,130 +1,192 @@
 /**
- * Daily Horoscope screen: 12-Rashi (Moon sign) daily horoscope + personalized Kundli daily horoscope.
+ * Personalized Daily Horoscope tab:
+ * Requires sign-in, resolves user's saved Kundlis (with inline creation when none exist
+ * or "+ Add new birth chart" is toggled), remembers the selected Kundli per user,
+ * and renders full personal DailyView with natal chips, Dasha backdrop, Health Watch,
+ * transits expanded, and email sharing locked to the signed-in email.
  * Port of web/app/(app)/horoscope/page.tsx.
  */
-import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { engineApi, errorMessageKey, queryKeys } from "@/api";
 import { useAppAuth } from "@/auth/useAppAuth";
 import { DateField } from "@/components/form/DateField";
 import { DailyView } from "@/components/horoscope/DailyView";
-import { EmailShareSection } from "@/components/horoscope/EmailShareSection";
-import { RashiDetail } from "@/components/horoscope/RashiDetail";
-import { Note, YogaCautionChips } from "@/components/horoscope/parts";
-import { PlaceSearch } from "@/components/kundli/PlaceSearch";
-import { Bullets, rateTone } from "@/components/reports/parts";
+import { BirthForm } from "@/components/kundli/BirthForm";
 import {
-  Button, Card, Chip, EmptyState, ErrorState, PressableScale, QueryView, Screen, SegmentedControl,
-  SkeletonCards, Stat, StatRow, Text,
+  Button, Card, Chip, ErrorState, InlineError, QueryView, Screen, SkeletonCards, Text,
 } from "@/components/ui";
-import { localIso } from "@/domain/birth";
+import { todayIn } from "@/domain/birth";
 import { isValidDate } from "@/domain/birthForm";
-import { formatDate, formatTime } from "@/domain/format";
-import { useDailyHoroscope, useDailyReport } from "@/hooks/useAstro";
-import { useKundliList } from "@/hooks/useKundlis";
+import { formatDate } from "@/domain/format";
+import { useChart, useDailyReport } from "@/hooks/useAstro";
+import { useKundliList, useSaveKundli } from "@/hooks/useKundlis";
 import { useI18n } from "@/i18n/I18nProvider";
-import { makeStyles, radius, spacing } from "@/theme";
-import type { DailyRashiSign, Kundli, Place } from "@/types/api";
-
-const DEFAULT_PLACE: Place = {
-  name: "New Delhi",
-  country: "India",
-  lat: 28.6139,
-  lon: 77.209,
-  tz: "Asia/Kolkata",
-};
-
-type Mode = "rashi" | "kundli";
+import { usePreferences } from "@/state/preferences";
+import { makeStyles, spacing } from "@/theme";
+import type { Kundli } from "@/types/api";
 
 export default function HoroscopeScreen() {
   const s = useStyles();
   const router = useRouter();
   const { t, T, lang } = useI18n();
-  const { isLoaded, isSignedIn } = useAppAuth();
+  const { isConfigured, isLoaded, isSignedIn, userId, email, fullName } = useAppAuth();
 
-  const [mode, setMode] = useState<Mode>("rashi");
-  const [day, setDay] = useState(() => localIso(new Date()).slice(0, 10));
-  const [place, setPlace] = useState<Place | null>(DEFAULT_PLACE);
-  const [selectedSign, setSelectedSign] = useState<string>("");
-  const [kid, setKid] = useState<string>("");
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState("");
+  const [day, setDay] = useState(() => todayIn("Asia/Kolkata"));
+  const [showNew, setShowNew] = useState(false);
 
-  const savedQuery = useKundliList("");
-  const saved = isSignedIn ? (savedQuery.data ?? []) : [];
-  const hasSavedKundli = isLoaded && isSignedIn && saved.length > 0;
+  const rememberedId = usePreferences((p) => (userId ? p.horoscopeKundliByUser[userId] : undefined));
+  const setRememberedKundli = usePreferences((p) => p.setHoroscopeKundli);
+
+  const meQuery = useQuery({
+    queryKey: queryKeys.me,
+    queryFn: ({ signal }) => engineApi.auth.me({ signal }),
+    enabled: isLoaded && isSignedIn && !email && !!engineApi.auth?.me,
+    staleTime: 5 * 60_000,
+  });
+  const userEmail = email ?? meQuery.data?.email ?? null;
+  const userName = fullName ?? meQuery.data?.full_name ?? null;
+
+  const kundlisQuery = useKundliList("");
+  const kundlis = useMemo(() => kundlisQuery.data ?? [], [kundlisQuery.data]);
+  const saveKundli = useSaveKundli();
+
+  const activeKundli = useMemo(() => {
+    if (!kundlis.length) return undefined;
+    if (selectedId) {
+      const picked = kundlis.find((k) => k.id === selectedId);
+      if (picked) return picked;
+    }
+    if (rememberedId) {
+      const remembered = kundlis.find((k) => k.id === rememberedId);
+      if (remembered) return remembered;
+    }
+    return kundlis[0];
+  }, [kundlis, selectedId, rememberedId]);
+
+  const initializedKundliRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (activeKundli && activeKundli.id !== initializedKundliRef.current) {
+      initializedKundliRef.current = activeKundli.id;
+      setDay(todayIn(activeKundli.tz));
+    }
+  }, [activeKundli]);
+
+  const chooseKundli = useCallback((k: Kundli) => {
+    if (k.id) {
+      setSelectedId(k.id);
+      if (userId) setRememberedKundli(userId, k.id);
+    }
+    setDay(todayIn(k.tz));
+    setShowNew(false);
+  }, [setRememberedKundli, userId]);
+
+  const handleSaveKundli = useCallback(async (k: Kundli) => {
+    try {
+      const saved = await saveKundli.mutateAsync(k);
+      chooseKundli(saved);
+    } catch {
+      // Displayed inline via saveKundli.error
+    }
+  }, [chooseKundli, saveKundli]);
 
   const validDay = isValidDate(day);
-  const activePlace = place ?? DEFAULT_PLACE;
-  const rashiReq = mode === "rashi" && hasSavedKundli && validDay
-    ? { day, tz: activePlace.tz, lat: activePlace.lat, lon: activePlace.lon, lang }
-    : null;
-  const rashiQuery = useDailyHoroscope(rashiReq);
+  const dailyQuery = useDailyReport(activeKundli ?? null, lang, day, !!activeKundli && validDay);
+  const chartQuery = useChart(activeKundli ?? null, !!activeKundli);
 
-  const selectedKundli: Kundli | undefined = saved.find((x) => x.id === kid) ?? saved[0];
-  const activeKid = selectedKundli?.id || "";
-  const personalQuery = useDailyReport(
-    mode === "kundli" && hasSavedKundli && validDay ? (selectedKundli ?? null) : null,
-    lang,
-    day,
-    mode === "kundli" && hasSavedKundli && validDay && !!selectedKundli,
-  );
+  const authLoading = isConfigured && !isLoaded;
+  const needsSignIn = isLoaded && !isSignedIn;
 
-  const signs = rashiQuery.data?.signs ?? [];
-  const activeSign: DailyRashiSign | undefined = selectedSign
-    ? signs.find((x) => x.sign === selectedSign)
-    : undefined;
-
-  const renderAccessGate = (title: string) => {
-    if (!isLoaded || (isSignedIn && savedQuery.isPending)) {
-      return <SkeletonCards count={1} lines={2} />;
-    }
-    if (!isSignedIn) {
-      return (
-        <EmptyState
-          testID="horoscope-auth-gate"
-          title={title}
-          message={t("auth_horoscope_required")}
-          action={{
-            label: t("auth_sign_in"),
-            icon: "log-in-outline",
-            onPress: () => router.push({ pathname: "/(auth)/sign-in", params: { redirectTo: "/(tabs)/horoscope" } }),
-          }}
-        />
-      );
-    }
-    if (savedQuery.isError) {
-      return <ErrorState error={savedQuery.error} onRetry={() => void savedQuery.refetch()} />;
-    }
+  if (authLoading) {
     return (
-      <EmptyState
-        testID="horoscope-create-kundli-gate"
-        title={title}
-        message={t("horoscope_need_kundli")}
-        action={{ label: t("new_kundli"), icon: "add", onPress: () => router.push("/kundli/new") }}
-      />
+      <Screen testID="horoscope-screen">
+        <Text variant="hero" style={s.title}>{t("daily_title")}</Text>
+        <SkeletonCards count={4} lines={3} />
+      </Screen>
     );
-  };
+  }
+
+  if (needsSignIn) {
+    return (
+      <Screen testID="horoscope-screen">
+        <Text variant="hero" style={s.title}>{t("daily_title")}</Text>
+        <Card testID="horoscope-auth-gate" style={s.gateCard}>
+          <Text variant="body" style={s.sub}>{t("sign_in_horoscope")}</Text>
+          <View style={s.actionRow}>
+            <Button
+              label={t("auth_sign_in")}
+              icon="log-in-outline"
+              onPress={() => router.push({ pathname: "/(auth)/sign-in", params: { redirectTo: "/(tabs)/horoscope" } })}
+            />
+            <Button
+              label={t("auth_create_account")}
+              variant="secondary"
+              icon="person-add-outline"
+              onPress={() => router.push({ pathname: "/(auth)/sign-up", params: { redirectTo: "/(tabs)/horoscope" } })}
+            />
+          </View>
+        </Card>
+      </Screen>
+    );
+  }
+
+  const daily = dailyQuery.data;
+  const chart = chartQuery.data;
+  const moonRashi = chart?.planets?.Moon?.sign || daily?.natal?.moon_sign;
+  const moonSanskrit = daily?.natal?.moon_rashi_sanskrit;
+  const lagnaSign = chart?.lagna?.sign || daily?.natal?.lagna;
+  const sunSign = chart?.planets?.Sun?.sign;
+  const showingNewForm = showNew || (kundlisQuery.isSuccess && kundlis.length === 0);
 
   return (
     <Screen testID="horoscope-screen">
-      <Text variant="hero" style={s.title}>{t("daily_title")}</Text>
-      <Text variant="muted" style={s.sub}>{t("daily_sub")}</Text>
+      <Card style={s.headCard}>
+        <View style={s.headTop}>
+          <Text variant="hero" style={s.headTitle}>{t("daily_title")}</Text>
+          {activeKundli ? <Chip tone="neutral" label={activeKundli.name} /> : null}
+        </View>
 
-      <SegmentedControl<Mode>
-        testID="horoscope-mode"
-        value={mode}
-        onChange={setMode}
-        segments={[
-          { value: "rashi", label: t("by_rashi") },
-          { value: "kundli", label: t("by_kundli") },
-        ]}
-      />
+        {(moonRashi || lagnaSign || sunSign || userEmail) ? (
+          <View style={s.chipsRow} testID="horoscope-identity-chips">
+            {moonRashi ? (
+              <Chip
+                tone="accent"
+                label={`${t("janma_rashi")} (${T("Moon")}): ${T(moonRashi)}${moonSanskrit ? ` (${moonSanskrit})` : ""}`}
+              />
+            ) : null}
+            {lagnaSign ? <Chip tone="neutral" label={`${t("lagna")}: ${T(lagnaSign)}`} /> : null}
+            {sunSign ? <Chip tone="neutral" label={`${T("Sun")}: ${T(sunSign)}`} /> : null}
+            {userEmail ? (
+              <Chip
+                tone="neutral"
+                label={`${t("signed_in_as")}: ${userName ? `${userName} · ${userEmail}` : userEmail}`}
+              />
+            ) : null}
+          </View>
+        ) : null}
 
-      <Card>
-        {!hasSavedKundli ? (
-          renderAccessGate(mode === "rashi" ? t("by_rashi") : t("by_kundli"))
-        ) : (
-          <>
+        {kundlis.length > 0 ? (
+          <View style={s.controls} testID="horoscope-controls">
+            <Text variant="label">{t("choose_saved")}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.kundliStrip}>
+              {kundlis.map((k, idx) => {
+                const isSelected = activeKundli?.id ? k.id === activeKundli.id : idx === 0;
+                const label = `${k.name} (${formatDate(k.datetime_local, lang)})`;
+                return (
+                  <Chip
+                    key={k.id ?? `${k.name}-${idx}`}
+                    testID={`horoscope-kundli-${k.id ?? idx}`}
+                    tone={isSelected ? "accent" : "neutral"}
+                    label={label}
+                    onPress={() => chooseKundli(k)}
+                  />
+                );
+              })}
+            </ScrollView>
+
             <DateField
               testID="horoscope-date"
               label={t("date")}
@@ -133,184 +195,83 @@ export default function HoroscopeScreen() {
               error={validDay ? null : t("err_date_format")}
             />
 
-            {mode === "rashi" ? (
-              <PlaceSearch
-                testID="horoscope-place"
-                label={t("place")}
-                value={place}
-                onSelect={setPlace}
-                placeholder={t("city_ph")}
+            <View style={s.actionRow}>
+              {activeKundli?.id ? (
+                <Button
+                  testID="horoscope-open-kundli"
+                  size="sm"
+                  variant="secondary"
+                  icon="open-outline"
+                  label={t("open_kundli_full")}
+                  onPress={() => router.push({ pathname: "/kundli/[id]", params: { id: activeKundli.id! } })}
+                />
+              ) : null}
+              <Button
+                testID="horoscope-add-kundli-btn"
+                size="sm"
+                variant={showNew ? "primary" : "secondary"}
+                icon={showNew ? "close-outline" : "add"}
+                label={showNew ? t("cancel") : `+ ${t("add_kundli")}`}
+                onPress={() => setShowNew((v) => !v)}
               />
-            ) : (
-              <View>
-                <Text variant="label" style={s.fieldLabel}>{t("choose_saved")}</Text>
-                <View style={s.kundliPickerRow}>
-                  <Button
-                    testID="horoscope-kundli-picker"
-                    variant="secondary"
-                    icon="person-outline"
-                    label={selectedKundli ? `${selectedKundli.name} · ${selectedKundli.datetime_local.slice(0, 10)}` : t("person_pick")}
-                    onPress={() => setPickerOpen((o) => !o)}
-                    style={s.flex}
-                  />
-                  {selectedKundli?.id ? (
-                    <Button
-                      testID="horoscope-open-kundli"
-                      variant="ghost"
-                      size="sm"
-                      icon="open-outline"
-                      label={t("open_kundli_full")}
-                      onPress={() => router.push({ pathname: "/kundli/[id]", params: { id: selectedKundli.id! } })}
-                    />
-                  ) : null}
-                </View>
-
-                {pickerOpen && (
-                  <View style={s.pickerList}>
-                    {saved.map((k) => {
-                      const on = k.id === activeKid;
-                      return (
-                        <Pressable
-                          key={k.id ?? k.datetime_local}
-                          testID={`horoscope-kundli-${k.id}`}
-                          onPress={() => {
-                            setKid(k.id || "");
-                            setPickerOpen(false);
-                          }}
-                          accessibilityRole="button"
-                          style={[s.pickerOption, on && s.pickerOptionOn]}
-                        >
-                          <Text weight={on ? "semibold" : "regular"}>
-                            {k.name} <Text variant="small">· {k.datetime_local.slice(0, 10)}</Text>
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
-            )}
-          </>
-        )}
+            </View>
+          </View>
+        ) : null}
       </Card>
 
-      {hasSavedKundli && validDay && (mode === "rashi" || !!selectedKundli) && (
-        <EmailShareSection
-          kind={mode}
-          sign={selectedSign || "Aries"}
-          kundli={mode === "kundli" ? selectedKundli : undefined}
-          tz={(mode === "kundli" ? selectedKundli?.tz : activePlace.tz) || DEFAULT_PLACE.tz}
-          lat={(mode === "kundli" ? selectedKundli?.lat : activePlace.lat) ?? DEFAULT_PLACE.lat}
-          lon={(mode === "kundli" ? selectedKundli?.lon : activePlace.lon) ?? DEFAULT_PLACE.lon}
-          day={day}
-        />
-      )}
+      {kundlisQuery.isPending ? <SkeletonCards count={4} lines={3} /> : null}
 
-      {mode === "rashi" && hasSavedKundli && validDay && (
-        <QueryView query={rashiQuery} skeleton={<SkeletonCards count={3} lines={4} />}>
-          {(d) => {
-            const p = d.panchang;
-            const tm = (v?: string) => formatTime(v, d.date, lang);
-            return (
-              <View testID="rashi-results">
-                <StatRow>
-                  <Stat label={t("date")} value={formatDate(d.date, lang)}>
-                    <Text variant="small">{T(p.vara)}</Text>
-                  </Stat>
-                  <Stat label={t("transit_moon")} value={T(d.moon_sign)} />
-                  <Stat label={t("tithi")} value={`${T(p.tithi.paksha)} ${T(p.tithi.name)}`} />
-                  <Stat label={t("nakshatra")} value={T(p.nakshatra.name)} />
-                  <Stat label={t("rahu_kaal")} value={`${tm(p.rahu_kaal.start)}–${tm(p.rahu_kaal.end)}`} />
-                </StatRow>
+      {kundlisQuery.isError ? (
+        <ErrorState error={kundlisQuery.error} onRetry={() => void kundlisQuery.refetch()} />
+      ) : null}
 
-                <YogaCautionChips yogas={d.yogas} cautions={d.cautions} />
+      {!kundlisQuery.isPending && !kundlisQuery.isError && showingNewForm ? (
+        <Card style={s.formCard} testID="horoscope-create-kundli-gate">
+          {kundlis.length === 0 ? <Text style={s.formNote}>{t("need_kundli_horoscope")}</Text> : null}
+          <InlineError message={saveKundli.error ? t(errorMessageKey(saveKundli.error)) : null} />
+          <BirthForm
+            requireAuth={false}
+            busy={saveKundli.isPending}
+            submitLabel={kundlis.length === 0 ? t("create_my_kundli") : t("save")}
+            onCancel={kundlis.length > 0 ? () => setShowNew(false) : undefined}
+            onSubmit={handleSaveKundli}
+          />
+        </Card>
+      ) : null}
 
-                <SegmentedControl<string>
-                  scroll
-                  testID="rashi-filter"
-                  value={selectedSign || "all"}
-                  onChange={(v) => setSelectedSign(v === "all" ? "" : v)}
-                  segments={[
-                    { value: "all", label: t("all") },
-                    ...d.signs.map((item) => ({ value: item.sign, label: T(item.sign) })),
-                  ]}
-                />
-
-                {activeSign ? (
-                  <RashiDetail
-                    s={activeSign}
-                    p={p}
-                    moonSign={d.moon_sign}
-                    day={day}
-                    onSelectDay={setDay}
-                    onBack={() => setSelectedSign("")}
-                  />
-                ) : (
-                  <View>
-                    {d.signs.map((item) => (
-                      <PressableScale
-                        key={item.sign}
-                        testID={`rashi-card-${item.sign}`}
-                        onPress={() => setSelectedSign(item.sign)}
-                        haptic="selection"
-                        scaleTo={0.985}
-                        accessibilityRole="button"
-                      >
-                        <Card tone={rateTone(item.rating)}>
-                          <View style={s.cardHead}>
-                            <Text variant="subheading" style={s.flex}>{T(item.sign)}</Text>
-                            <Chip tone={rateTone(item.rating)} label={item.rating_label} />
-                          </View>
-                          <View style={s.badgeRow}>
-                            <Text variant="small">{t("lord")}: {T(item.lord)} · +{item.moon_house}</Text>
-                            {item.chandrashtama ? <Chip tone="bad" label="8th" /> : null}
-                            {item.ghat_nakshatra ? <Chip tone="bad" label={t("ghat_nak")} /> : null}
-                          </View>
-                          <Text style={s.overview}>{item.overview}</Text>
-                          <Bullets items={item.highlights} />
-                          <Note>{t("lucky_colour")}: {item.colour} · {t("lucky_numbers")}: {item.lucky_numbers.join(", ")}</Note>
-                          <Text weight="semibold" style={s.viewDetails}>{t("view_details")} →</Text>
-                        </Card>
-                      </PressableScale>
-                    ))}
-                  </View>
-                )}
-
-                <Note>{d.disclaimer}</Note>
-              </View>
-            );
-          }}
+      {activeKundli && validDay ? (
+        <QueryView
+          query={dailyQuery}
+          skeleton={<SkeletonCards count={4} lines={4} />}
+        >
+          {(r) => (
+            <DailyView
+              r={r}
+              kundli={activeKundli}
+              chart={chart}
+              userEmail={userEmail}
+              lockToUserEmail={Boolean(userEmail)}
+              showAllDetails
+              onSelectDay={setDay}
+            />
+          )}
         </QueryView>
-      )}
-
-      {mode === "kundli" && validDay && isSignedIn && selectedKundli && (
-        <QueryView query={personalQuery} skeleton={<SkeletonCards count={4} lines={4} />}>
-          {(r) => <DailyView r={r} onSelectDay={setDay} />}
-        </QueryView>
-      )}
+      ) : null}
     </Screen>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  title: { marginTop: spacing.xs, marginBottom: 4 },
-  sub: { marginBottom: spacing.md },
-  fieldLabel: { marginBottom: 6 },
-  kundliPickerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
-  flex: { flex: 1 },
-  pickerList: { marginTop: spacing.sm, gap: 6 },
-  pickerOption: {
-    padding: spacing.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: t.colors.line,
-  },
-  pickerOptionOn: {
-    backgroundColor: t.colors.accentSoft,
-    borderColor: t.colors.accent,
-  },
-  cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, marginBottom: 4 },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginBottom: spacing.xs },
-  overview: { marginBottom: spacing.sm },
-  viewDetails: { color: t.colors.accent, fontSize: 13.5, marginTop: 2 },
+  title: { marginBottom: spacing.xs },
+  sub: { marginBottom: spacing.md, color: t.colors.muted },
+  gateCard: { gap: spacing.sm },
+  headCard: { marginBottom: spacing.md, gap: spacing.sm },
+  headTop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
+  headTitle: { marginRight: spacing.xs },
+  chipsRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
+  controls: { gap: spacing.xs, marginTop: spacing.xs },
+  kundliStrip: { flexDirection: "row", alignItems: "center", paddingVertical: 2 },
+  actionRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.xs },
+  formCard: { marginBottom: spacing.md, gap: spacing.sm },
+  formNote: { color: t.colors.muted, marginBottom: spacing.xs },
 }));

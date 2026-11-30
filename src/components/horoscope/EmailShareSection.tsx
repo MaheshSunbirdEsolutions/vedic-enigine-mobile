@@ -21,9 +21,21 @@ type Props = {
   lat: number;
   lon: number;
   day: string;
+  userEmail?: string | null;
+  lockToUserEmail?: boolean;
 };
 
-export function EmailShareSection({ kind, sign = "Aries", kundli, tz, lat, lon, day }: Props) {
+export function EmailShareSection({
+  kind,
+  sign = "Aries",
+  kundli,
+  tz,
+  lat,
+  lon,
+  day,
+  userEmail,
+  lockToUserEmail = false,
+}: Props) {
   const s = useStyles();
   const { t, T, lang } = useI18n();
   const [open, setOpen] = useState(false);
@@ -33,11 +45,14 @@ export function EmailShareSection({ kind, sign = "Aries", kundli, tz, lat, lon, 
   const [preview, setPreview] = useState<EmailPreviewResponse | null>(null);
   const [latestStatus, setLatestStatus] = useState<EmailStatus | null>(null);
 
+  const locked = Boolean(lockToUserEmail && userEmail?.trim());
+  const effectiveEmail = (locked ? userEmail : toEmail)?.trim() ?? "";
+
   const statusQuery = useEmailStatus(open);
   const st = latestStatus ?? statusQuery.data ?? null;
 
   const basePayload = (): EmailHoroscopeRequest => ({
-    to_email: toEmail.trim(),
+    to_email: effectiveEmail,
     kind,
     sign,
     kundli_id: kundli?.id || "",
@@ -64,7 +79,7 @@ export function EmailShareSection({ kind, sign = "Aries", kundli, tz, lat, lon, 
 
   const onSend = () => {
     setSentMsg(null);
-    if (!toEmail.trim()) {
+    if (!effectiveEmail) {
       setValidationErr(t("email_need_to"));
       return;
     }
@@ -93,7 +108,7 @@ export function EmailShareSection({ kind, sign = "Aries", kundli, tz, lat, lon, 
           size="sm"
           variant="secondary"
           icon="mail-outline"
-          label={t("email_share_btn")}
+          label={locked ? `${t("send_to_my_email")} (${effectiveEmail})` : t("email_share_btn")}
           onPress={() => setOpen((x) => !x)}
         />
         {open && st ? (
@@ -111,19 +126,26 @@ export function EmailShareSection({ kind, sign = "Aries", kundli, tz, lat, lon, 
             {kind === "rashi" ? T(sign) : (kundli?.name || t("by_kundli"))} · {day}
           </Text>
 
-          <TextField
-            testID="email-to-input"
-            label={t("email_to")}
-            value={toEmail}
-            onChangeText={(v) => {
-              setToEmail(v);
-              setValidationErr(null);
-            }}
-            placeholder={t("email_to_ph")}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
+          {locked ? (
+            <View style={s.lockedBox} testID="email-locked-to">
+              <Text variant="label">{t("email_to")}</Text>
+              <Text weight="semibold" style={s.lockedEmail}>{effectiveEmail}</Text>
+            </View>
+          ) : (
+            <TextField
+              testID="email-to-input"
+              label={t("email_to")}
+              value={toEmail}
+              onChangeText={(v) => {
+                setToEmail(v);
+                setValidationErr(null);
+              }}
+              placeholder={t("email_to_ph")}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          )}
 
           <View style={s.btnRow}>
             <Button
@@ -170,6 +192,17 @@ const useStyles = makeStyles((t) => ({
   triggerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
   panel: { marginTop: spacing.sm, paddingLeft: spacing.lg + 2 },
   meta: { marginTop: 2, marginBottom: spacing.sm },
+  lockedBox: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: t.colors.line,
+    backgroundColor: t.colors.bg,
+    marginBottom: spacing.sm,
+    gap: 2,
+  },
+  lockedEmail: { color: t.colors.ink },
   btnRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm },
   hint: { marginTop: spacing.sm },
   sentMsg: { color: t.colors.good, marginTop: spacing.sm },
