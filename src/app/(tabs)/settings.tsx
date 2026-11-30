@@ -5,6 +5,7 @@ import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { queryKeys } from "@/api";
 import { useAppAuth } from "@/auth/useAppAuth";
+import { LegalLinks } from "@/components/LegalLinks";
 import {
   Button, Card, Chip, ErrorState, InlineError, Screen, SegmentedControl, Text, TextField,
   confirmAsync, useToast,
@@ -396,6 +397,9 @@ export default function SettingsScreen() {
         <Text variant="small" style={styles.meta}>
           {t("settings_env")}: {env.appEnv} · {t("settings_version")}: {Constants.expoConfig?.version ?? "—"} · {getEngineUrl()}
         </Text>
+      </Card>
+      <Card icon="document-text-outline" title={t("legal_title")}>
+        <LegalLinks />
       </Card>
     </Screen>
   );
