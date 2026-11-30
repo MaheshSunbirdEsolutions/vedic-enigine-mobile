@@ -35,6 +35,16 @@ export function useChartBundle(k: Birth) {
   });
 }
 
+/** Natal chart alone (lighter than useChartBundle when only Rashi/Lagna/Sun are needed). */
+export function useChart(k: Birth | null, enabled = true) {
+  const b = k ? birthOf(k) : null;
+  return useQuery({
+    queryKey: b ? queryKeys.chart(b) : (["chart", "idle"] as const),
+    queryFn: ({ signal }) => engineApi.astro.chart(b!, { signal }),
+    enabled: !!b && enabled,
+  });
+}
+
 export function useInterpretation(k: Birth, lang: Lang, enabled = true) {
   const b = birthOf(k);
   const queryKey = queryKeys.interpretation(b, lang);

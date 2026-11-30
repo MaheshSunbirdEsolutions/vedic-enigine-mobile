@@ -13,6 +13,7 @@ export const queryKeys = {
     list: (q: string) => ["kundlis", "list", q] as const,
     detail: (id: string) => ["kundlis", "detail", id] as const,
   },
+  chart: (b: Birth) => ["chart", ...birthKey(b)] as const,
   chartBundle: (b: Birth) => ["chart-bundle", ...birthKey(b)] as const,
   interpretation: (b: Birth, lang: Lang) => ["interpret", lang, ...birthKey(b)] as const,
   simpleReport: (b: Birth, lang: Lang, day: string) => ["report", "simple", lang, day, ...birthKey(b)] as const,

@@ -23,6 +23,8 @@ export type PreferencesState = {
   dailyHoroscopeHour: number;
   dailyHoroscopeMinute: number;
   notificationPermissionAsked: boolean;
+  /** Last selected kundli ID per signed-in user on the Horoscope tab. */
+  horoscopeKundliByUser: Record<string, string>;
   setLang: (lang: Lang) => void;
   setChartStyle: (s: ChartStyle) => void;
   setColorScheme: (c: ColorPreference) => void;
@@ -30,6 +32,7 @@ export type PreferencesState = {
   setDailyHoroscopeEnabled: (enabled: boolean) => void;
   setDailyHoroscopeTime: (hour: number, minute: number) => void;
   setNotificationPermissionAsked: (asked: boolean) => void;
+  setHoroscopeKundli: (userId: string, kundliId: string) => void;
 };
 
 export const usePreferences = create<PreferencesState>()(
@@ -43,6 +46,7 @@ export const usePreferences = create<PreferencesState>()(
       dailyHoroscopeHour: 8,
       dailyHoroscopeMinute: 0,
       notificationPermissionAsked: false,
+      horoscopeKundliByUser: {},
       setLang: (lang) => set({ lang }),
       setChartStyle: (chartStyle) => set({ chartStyle }),
       setColorScheme: (colorScheme) => set({ colorScheme }),
@@ -52,10 +56,14 @@ export const usePreferences = create<PreferencesState>()(
         set({ dailyHoroscopeHour, dailyHoroscopeMinute }),
       setNotificationPermissionAsked: (notificationPermissionAsked) =>
         set({ notificationPermissionAsked }),
+      setHoroscopeKundli: (userId, kundliId) =>
+        set((state) => ({
+          horoscopeKundliByUser: { ...state.horoscopeKundliByUser, [userId]: kundliId },
+        })),
     }),
     {
       name: "jyotish-preferences",
-      version: 4,
+      version: 5,
       // Missing keys from older persisted versions fall back to defaults above.
       migrate: (persisted) => ({
         colorScheme: "system",
@@ -63,6 +71,7 @@ export const usePreferences = create<PreferencesState>()(
         dailyHoroscopeHour: 8,
         dailyHoroscopeMinute: 0,
         notificationPermissionAsked: false,
+        horoscopeKundliByUser: {},
         ...(persisted as object),
       }) as PreferencesState,
       storage: createJSONStorage(() => AsyncStorage),
@@ -75,6 +84,7 @@ export const usePreferences = create<PreferencesState>()(
         dailyHoroscopeHour: s.dailyHoroscopeHour,
         dailyHoroscopeMinute: s.dailyHoroscopeMinute,
         notificationPermissionAsked: s.notificationPermissionAsked,
+        horoscopeKundliByUser: s.horoscopeKundliByUser,
       }),
     },
   ),

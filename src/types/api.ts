@@ -164,6 +164,8 @@ export type DailyArea = {
 export type DailyTip = {
   planet: string;
   colour: string;
+  lucky_numbers?: number[];
+  deity?: string;
   mantra: string;
   practice: string;
   daana: string;
@@ -179,6 +181,41 @@ export type DailyPanchangSummary = {
   sunrise: string;
   sunset: string;
   rahu_kaal: Panchang["rahu_kaal"];
+  abhijit?: { start: string; end: string } | null;
+};
+
+export type DailyNatalSummary = {
+  lagna: string;
+  lagna_sanskrit?: string;
+  moon_sign: string;
+  moon_rashi_sanskrit?: string;
+  moon_lord?: string;
+  nakshatra: string;
+  pada?: number;
+  ghat_nakshatra?: string;
+};
+
+export type DailyDashaReading = {
+  rating?: Rating;
+  rating_label: string;
+  themes?: string[];
+  karaka_focus?: string;
+  reasons?: string[];
+  [k: string]: unknown;
+};
+
+export type DailySadeSati = {
+  sade_sati?: boolean;
+  phase?: string | null;
+  dhaiya?: string | null;
+  [k: string]: unknown;
+};
+
+export type DailyHealthWatchItem = {
+  kind: "birth" | "today" | string;
+  nakshatra: string;
+  parts: string;
+  watch: string;
 };
 
 export type DailyRashiWeekItem = {
@@ -257,6 +294,7 @@ export type DailyReport = {
   rating: Rating;
   rating_label: string;
   summary: string;
+  natal?: DailyNatalSummary | null;
   panchang: DailyPanchangSummary;
   chandrabala: {
     moon_sign: string;
@@ -274,10 +312,12 @@ export type DailyReport = {
   yogas: string[];
   cautions: string[];
   dasha_now: string[];
-  dasha_reading?: { rating_label: string; [k: string]: unknown } | null;
-  sade_sati?: Record<string, unknown>;
+  dasha_period?: { lord?: string; start: string; end: string } | null;
+  dasha_reading?: DailyDashaReading | null;
+  sade_sati?: DailySadeSati | null;
   areas: DailyArea[];
   transits: DailyTransit[];
+  health_watch?: DailyHealthWatchItem[];
   guidance: { favour: string[]; avoid: string[] };
   daily_tip?: DailyTip | null;
   week: DailyReportWeekItem[];
