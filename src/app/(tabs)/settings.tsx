@@ -153,33 +153,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleAllowExactAlarm = async () => {
-    setNotifError(null);
-    setNotifBusy(true);
-    try {
-      const exact = await notifPerm.requestExactAlarm();
-      if (exact === "granted" && notifEnabled) {
-        await scheduleAt(notifHour, notifMinute);
-      }
-    } finally {
-      setNotifBusy(false);
-    }
-  };
-
-  const exactAlarmTone: Tone =
-    notifPerm.exactAlarm === "granted"
-      ? "good"
-      : notifPerm.exactAlarm === "denied"
-        ? "mixed"
-        : "neutral";
-
-  const exactAlarmLabel =
-    notifPerm.exactAlarm === "granted"
-      ? t("notif_exact_allowed")
-      : notifPerm.exactAlarm === "denied"
-        ? t("notif_exact_restricted")
-        : t("loading");
-
   const handleToggleNotif = async (enabled: boolean) => {
     if (!enabled) {
       setNotifError(null);
@@ -273,51 +246,30 @@ export default function SettingsScreen() {
             <Text variant="small" style={styles.flex}>{t("notif_reminder_status")}</Text>
             <Chip testID="settings-horoscope-status" tone={reminderTone} label={reminderLabel} />
           </View>
-          {notifPerm.exactAlarm !== "not_applicable" ? (
-            <View style={styles.statusRow}>
-              <Text variant="small" style={styles.flex}>{t("notif_exact_label")}</Text>
-              <Chip testID="settings-notif-exact-alarm-status" tone={exactAlarmTone} label={exactAlarmLabel} />
-            </View>
-          ) : null}
-          {notifPerm.state === "undetermined" || notifPerm.state === "denied" || notifPerm.exactAlarm === "denied" ? (
+          {notifPerm.state === "undetermined" || notifPerm.state === "denied" ? (
             <View style={styles.row}>
-              {(notifPerm.state === "undetermined" || notifPerm.state === "denied") &&
-                (notifPerm.canAskAgain ? (
-                  <Button
-                    testID="settings-notif-allow"
-                    variant="secondary"
-                    size="sm"
-                    icon="notifications-outline"
-                    label={t("notif_allow_btn")}
-                    disabled={notifBusy}
-                    onPress={() => void handleAllowPermission()}
-                  />
-                ) : (
-                  <Button
-                    testID="settings-notif-open-settings"
-                    variant="secondary"
-                    size="sm"
-                    icon="settings-outline"
-                    label={t("notif_open_settings_btn")}
-                    disabled={notifBusy}
-                    onPress={() => void openNotificationSettings()}
-                  />
-                ))}
-              {notifPerm.exactAlarm === "denied" ? (
+              {notifPerm.canAskAgain ? (
                 <Button
-                  testID="settings-notif-allow-exact"
+                  testID="settings-notif-allow"
                   variant="secondary"
                   size="sm"
-                  icon="alarm-outline"
-                  label={t("notif_allow_exact_btn")}
+                  icon="notifications-outline"
+                  label={t("notif_allow_btn")}
                   disabled={notifBusy}
-                  onPress={() => void handleAllowExactAlarm()}
+                  onPress={() => void handleAllowPermission()}
                 />
-              ) : null}
+              ) : (
+                <Button
+                  testID="settings-notif-open-settings"
+                  variant="secondary"
+                  size="sm"
+                  icon="settings-outline"
+                  label={t("notif_open_settings_btn")}
+                  disabled={notifBusy}
+                  onPress={() => void openNotificationSettings()}
+                />
+              )}
             </View>
-          ) : null}
-          {notifPerm.exactAlarm === "denied" ? (
-            <Text variant="small">{t("notif_exact_hint")}</Text>
           ) : null}
         </View>
         <SegmentedControl<"off" | "on">

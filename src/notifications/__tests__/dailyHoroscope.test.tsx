@@ -38,16 +38,6 @@ beforeEach(() => {
     granted: true,
     canAskAgain: true,
   });
-  (Notifications.getExactAlarmPermissionsAsync as jest.Mock).mockResolvedValue({
-    status: "granted",
-    granted: true,
-    canAskAgain: true,
-  });
-  (Notifications.requestExactAlarmPermissionsAsync as jest.Mock).mockResolvedValue({
-    status: "granted",
-    granted: true,
-    canAskAgain: true,
-  });
 });
 
 afterAll(() => {
@@ -111,7 +101,6 @@ describe("dailyHoroscope scheduling", () => {
           hour: 7,
           minute: 30,
           channelId: HOROSCOPE_CHANNEL_ID,
-          delivery: "alarmClock",
         },
       }),
     );
@@ -328,27 +317,6 @@ describe("SettingsScreen daily horoscope notification controls", () => {
     settingsSpy.mockRestore();
   });
 
-  it("shows exact-alarm prompt on Android when restricted and reschedules once granted", async () => {
-    usePreferences.getState().setDailyHoroscopeEnabled(true);
-    (Notifications.getExactAlarmPermissionsAsync as jest.Mock)
-      .mockResolvedValueOnce({ status: "denied", granted: false, canAskAgain: true })
-      .mockResolvedValue({ status: "granted", granted: true, canAskAgain: true });
-    (Notifications.requestExactAlarmPermissionsAsync as jest.Mock).mockResolvedValue({
-      status: "granted",
-      granted: true,
-      canAskAgain: true,
-    });
-
-    await renderWithProviders(<SettingsScreen />, {
-      auth: { isConfigured: true, isLoaded: true, isSignedIn: true, email: "a@b.com", fullName: "A" },
-    });
-
-    expect(await screen.findByText("Restricted")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("settings-notif-allow-exact"));
-    await waitFor(() => expect(screen.getByText("Allowed")).toBeTruthy());
-    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
-  });
-
   it("schedules a 5-second test notification from Settings and surfaces errors if scheduling rejects", async () => {
     const now = new Date(2026, 10, 27, 17, 15, 0).getTime();
     expect(isSameLocalDay(new Date(2026, 10, 27, 23, 59, 0).getTime(), now)).toBe(true);
@@ -366,7 +334,7 @@ describe("SettingsScreen daily horoscope notification controls", () => {
           content: expect.objectContaining({ data: { route: HOROSCOPE_ROUTE } }),
           trigger: expect.objectContaining({
             type: Notifications.SchedulableTriggerInputTypes.DATE,
-            delivery: "alarmClock",
+            channelId: HOROSCOPE_CHANNEL_ID,
           }),
         }),
       ),

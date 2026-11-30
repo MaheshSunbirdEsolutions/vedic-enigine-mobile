@@ -5,10 +5,8 @@ import {
   cancelScheduledNotificationAsync,
   clearLastNotificationResponse,
   DEFAULT_ACTION_IDENTIFIER,
-  getExactAlarmPermissionsAsync,
   getNextTriggerDateAsync,
   getPermissionsAsync,
-  requestExactAlarmPermissionsAsync,
   requestPermissionsAsync,
   SchedulableTriggerInputTypes,
   scheduleNotificationAsync,
@@ -74,9 +72,6 @@ function buildDailyTrigger(hour: number, minute: number): DailyTriggerInput {
     hour,
     minute,
     channelId: HOROSCOPE_CHANNEL_ID,
-    // Use AlarmManager.setAlarmClock() on Android when permitted so OEM battery managers
-    // do not defer or drop scheduled notifications after the app is swiped away.
-    delivery: "alarmClock",
   };
 }
 
@@ -105,18 +100,13 @@ async function scheduleReminder({ hour, minute, title, body, channelName }: Remi
 }
 
 export type NotificationPermissionState = "checking" | "granted" | "denied" | "undetermined" | "web";
-export type ExactAlarmState = "checking" | "granted" | "denied" | "not_applicable";
 
 export type NotificationPermissionSnapshot = {
   state: NotificationPermissionState;
   canAskAgain: boolean;
-  exactAlarm: ExactAlarmState;
 };
 
-function mapPermissionStatus(
-  status: string,
-  canAskAgain?: boolean,
-): Pick<NotificationPermissionSnapshot, "state" | "canAskAgain"> {
+function mapPermissionStatus(status: string, canAskAgain?: boolean): NotificationPermissionSnapshot {
   if (status === "granted") {
     return { state: "granted", canAskAgain: true };
   }
@@ -126,38 +116,16 @@ function mapPermissionStatus(
   return { state: "undetermined", canAskAgain: canAskAgain ?? true };
 }
 
-/** Checks whether exact alarm scheduling is allowed on Android 12+ (always allowed elsewhere). */
-export async function getExactAlarmState(): Promise<ExactAlarmState> {
-  if (Platform.OS !== "android") return "not_applicable";
-  try {
-    const res = await getExactAlarmPermissionsAsync();
-    return res.granted ? "granted" : "denied";
-  } catch {
-    return "denied";
-  }
-}
-
-/** Prompts Android 14+ system settings for "Alarms & reminders" when declared in app config. */
-export async function requestExactAlarmPermission(): Promise<ExactAlarmState> {
-  if (Platform.OS !== "android") return "not_applicable";
-  try {
-    const res = await requestExactAlarmPermissionsAsync();
-    return res.granted ? "granted" : "denied";
-  } catch {
-    return "denied";
-  }
-}
-
 /** Reads the current OS notification permission status without triggering a system prompt. */
 export async function getNotificationPermissionState(): Promise<NotificationPermissionSnapshot> {
   if (Platform.OS === "web") {
-    return { state: "web", canAskAgain: false, exactAlarm: "not_applicable" };
+    return { state: "web", canAskAgain: false };
   }
   try {
-    const [res, exactAlarm] = await Promise.all([getPermissionsAsync(), getExactAlarmState()]);
-    return { ...mapPermissionStatus(res.status, res.canAskAgain), exactAlarm };
+    const res = await getPermissionsAsync();
+    return mapPermissionStatus(res.status, res.canAskAgain);
   } catch {
-    return { state: "denied", canAskAgain: false, exactAlarm: "denied" };
+    return { state: "denied", canAskAgain: false };
   }
 }
 
@@ -166,19 +134,15 @@ export async function requestNotificationPermission(
   channelName: string,
 ): Promise<NotificationPermissionSnapshot> {
   if (Platform.OS === "web") {
-    return { state: "web", canAskAgain: false, exactAlarm: "not_applicable" };
+    return { state: "web", canAskAgain: false };
   }
   await ensureAndroidChannel(channelName);
   const existing = await getPermissionsAsync();
-  const base =
-    existing.status === "granted"
-      ? { state: "granted" as const, canAskAgain: true }
-      : (() => null)();
-  if (base) {
-    return { ...base, exactAlarm: await getExactAlarmState() };
+  if (existing.status === "granted") {
+    return { state: "granted", canAskAgain: true };
   }
   const next = await requestPermissionsAsync();
-  return { ...mapPermissionStatus(next.status, next.canAskAgain), exactAlarm: await getExactAlarmState() };
+  return mapPermissionStatus(next.status, next.canAskAgain);
 }
 
 /** Opens the OS application settings screen so the user can re-enable notifications. */
@@ -190,12 +154,8 @@ export async function openNotificationSettings(): Promise<void> {
 export function useNotificationPermission(channelName: string) {
   const [snapshot, setSnapshot] = useState<NotificationPermissionSnapshot>(() =>
     Platform.OS === "web"
-      ? { state: "web", canAskAgain: false, exactAlarm: "not_applicable" }
-      : {
-          state: "checking",
-          canAskAgain: true,
-          exactAlarm: Platform.OS === "android" ? "checking" : "not_applicable",
-        },
+      ? { state: "web", canAskAgain: false }
+      : { state: "checking", canAskAgain: true },
   );
 
   const refresh = useCallback(async () => {
@@ -226,13 +186,7 @@ export function useNotificationPermission(channelName: string) {
     return next;
   }, [channelName]);
 
-  const requestExactAlarm = useCallback(async () => {
-    const exactAlarm = await requestExactAlarmPermission();
-    setSnapshot((prev) => ({ ...prev, exactAlarm }));
-    return exactAlarm;
-  }, []);
-
-  return { ...snapshot, refresh, request, requestExactAlarm };
+  return { ...snapshot, refresh, request };
 }
 
 /** Checks notification permission once at app startup and prompts if not yet asked. */
@@ -300,7 +254,6 @@ export async function scheduleTestHoroscopeNotification(
       type: SchedulableTriggerInputTypes.DATE,
       date: fireAt,
       channelId: HOROSCOPE_CHANNEL_ID,
-      delivery: "alarmClock",
     },
   });
   return { ok: true, nextTriggerAt: fireAt };

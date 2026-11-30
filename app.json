@@ -14,9 +14,6 @@
     },
     "android": {
       "package": "com.mandavconsultancy.jyotishlab",
-      "permissions": [
-        "android.permission.SCHEDULE_EXACT_ALARM"
-      ],
       "adaptiveIcon": {
         "backgroundColor": "#c2571a",
         "foregroundImage": "./assets/android-icon-foreground.png",
