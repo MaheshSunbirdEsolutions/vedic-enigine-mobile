@@ -33,7 +33,7 @@ jest.mock("expo-router", () => ({
 jest.mock("@/api", () => ({
   ...jest.requireActual("@/api"),
   engineApi: {
-    auth: { me: jest.fn(), updateMe: jest.fn() },
+    auth: { me: jest.fn(), updateMe: jest.fn(), deleteMe: jest.fn() },
     kundlis: { list: jest.fn(), get: jest.fn(), create: jest.fn(), update: jest.fn(), remove: jest.fn() },
     astro: { chart: jest.fn(), dasha: jest.fn(), sadeSati: jest.fn(), interpret: jest.fn() },
     reports: { simple: jest.fn() },
@@ -166,6 +166,33 @@ describe("Protected screens and controls when signed out", () => {
     expect(screen.getByText("ravi@example.com")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("settings-sign-out"));
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    alertSpy.mockRestore();
+  });
+
+  it("confirms account deletion, wipes backend account, clears session, and returns to sign-in", async () => {
+    const signOut = jest.fn(async () => {});
+    const deleteAccount = jest.fn(async () => {});
+    mockApi.auth.deleteMe.mockResolvedValueOnce({ deleted: "u1", clerk_deleted: true });
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => {
+      buttons?.find((b) => b.style === "destructive")?.onPress?.();
+    });
+
+    await renderWithProviders(<SettingsScreen />, {
+      auth: { isConfigured: true, isLoaded: true, isSignedIn: true, userId: "u1", email: "ravi@example.com", fullName: "Ravi", signOut, deleteAccount },
+    });
+
+    await fireEvent.press(screen.getByTestId("settings-delete-account"));
+    await waitFor(() => expect(mockApi.auth.deleteMe).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/(auth)/sign-in"));
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(deleteAccount).not.toHaveBeenCalled();
+
+    // If backend deletion fails, surface inline error and keep session/screen intact.
+    mockReplace.mockClear();
+    mockApi.auth.deleteMe.mockRejectedValueOnce(new ApiError({ kind: "network", path: "/me" }));
+    await fireEvent.press(screen.getByTestId("settings-delete-account"));
+    expect(await screen.findByText(/Cannot reach the Vedic Engine/)).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
     alertSpy.mockRestore();
   });
 });

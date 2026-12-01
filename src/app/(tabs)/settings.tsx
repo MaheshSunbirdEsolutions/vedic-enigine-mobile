@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { queryKeys } from "@/api";
+import { engineApi, errorMessageKey, queryKeys } from "@/api";
 import { useAppAuth } from "@/auth/useAppAuth";
 import { LegalLinks } from "@/components/LegalLinks";
 import {
@@ -36,8 +36,10 @@ export default function SettingsScreen() {
   const toast = useToast();
   const qc = useQueryClient();
   const router = useRouter();
-  const { isConfigured, isLoaded, isSignedIn, email, fullName, signOut } = useAppAuth();
+  const { isConfigured, isLoaded, isSignedIn, userId, email, fullName, signOut, deleteAccount } = useAppAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [accountError, setAccountError] = useState<string | null>(null);
   const colorScheme = usePreferences((s) => s.colorScheme);
   const setColorScheme = usePreferences((s) => s.setColorScheme);
   const chartStyle = usePreferences((s) => s.chartStyle);
@@ -181,6 +183,7 @@ export default function SettingsScreen() {
 
   const handleSignOut = async () => {
     if (!(await confirmAsync(t("auth_confirm_sign_out"), t("auth_sign_out"), t("cancel")))) return;
+    setAccountError(null);
     setSigningOut(true);
     try {
       await signOut();
@@ -188,6 +191,36 @@ export default function SettingsScreen() {
       qc.removeQueries({ queryKey: queryKeys.me });
     } finally {
       setSigningOut(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!(await confirmAsync(t("auth_confirm_delete_account"), t("auth_delete_account"), t("cancel")))) return;
+    setAccountError(null);
+    setDeletingAccount(true);
+    try {
+      const res = await engineApi.auth.deleteMe();
+      if (!res.clerk_deleted && deleteAccount) {
+        await deleteAccount();
+      }
+      if (userId) {
+        usePreferences.getState().clearHoroscopeKundli(userId);
+      }
+      setNotifEnabled(false);
+      await cancelDailyHoroscopeNotification().catch(() => {});
+      qc.removeQueries({ queryKey: queryKeys.kundlis.all });
+      qc.removeQueries({ queryKey: queryKeys.me });
+      try {
+        await signOut();
+      } catch {
+        // Session may already be invalidated once Clerk deletes the user.
+      }
+      toast(t("auth_account_deleted"));
+      router.replace("/(auth)/sign-in");
+    } catch (err) {
+      setAccountError(t(errorMessageKey(err)));
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -205,13 +238,24 @@ export default function SettingsScreen() {
             <View style={styles.row}>
               <Button
                 testID="settings-sign-out"
-                variant="danger"
+                variant="secondary"
                 icon="log-out-outline"
                 label={t("auth_sign_out")}
                 loading={signingOut}
+                disabled={signingOut || deletingAccount}
                 onPress={() => void handleSignOut()}
               />
+              <Button
+                testID="settings-delete-account"
+                variant="danger"
+                icon="trash-outline"
+                label={t("auth_delete_account")}
+                loading={deletingAccount}
+                disabled={signingOut || deletingAccount}
+                onPress={() => void handleDeleteAccount()}
+              />
             </View>
+            <InlineError message={accountError} />
           </View>
         ) : (
           <View>

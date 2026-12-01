@@ -33,6 +33,7 @@ export type PreferencesState = {
   setDailyHoroscopeTime: (hour: number, minute: number) => void;
   setNotificationPermissionAsked: (asked: boolean) => void;
   setHoroscopeKundli: (userId: string, kundliId: string) => void;
+  clearHoroscopeKundli: (userId: string) => void;
 };
 
 export const usePreferences = create<PreferencesState>()(
@@ -60,6 +61,12 @@ export const usePreferences = create<PreferencesState>()(
         set((state) => ({
           horoscopeKundliByUser: { ...state.horoscopeKundliByUser, [userId]: kundliId },
         })),
+      clearHoroscopeKundli: (userId) =>
+        set((state) => {
+          const next = { ...state.horoscopeKundliByUser };
+          delete next[userId];
+          return { horoscopeKundliByUser: next };
+        }),
     }),
     {
       name: "jyotish-preferences",

@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
-import { useAuth, useUser } from "@clerk/expo";
+import { getClerkInstance, useAuth, useUser } from "@clerk/expo";
 
 import type { GetTokenOptions } from "./tokenBridge";
 
@@ -12,6 +12,7 @@ export type AppAuthState = {
   fullName: string | null;
   getToken: (opts?: GetTokenOptions) => Promise<string | null>;
   signOut: () => Promise<void>;
+  deleteAccount?: () => Promise<void>;
 };
 
 const FALLBACK_AUTH: AppAuthState = {
@@ -23,6 +24,7 @@ const FALLBACK_AUTH: AppAuthState = {
   fullName: null,
   getToken: async () => null,
   signOut: async () => {},
+  deleteAccount: async () => {},
 };
 
 export const AppAuthContext = createContext<AppAuthState | null>(null);
@@ -44,7 +46,14 @@ export function ClerkAppAuthProvider({ children }: { children: ReactNode }) {
       fullName,
       getToken: async (opts) => (await getToken(opts)) ?? null,
       signOut: async () => {
-        await signOut();
+        try {
+          await signOut();
+        } catch {
+          await getClerkInstance()?.setActive?.({ session: null });
+        }
+      },
+      deleteAccount: async () => {
+        await user?.delete();
       },
     };
   }, [getToken, isLoaded, isSignedIn, signOut, user, userId]);

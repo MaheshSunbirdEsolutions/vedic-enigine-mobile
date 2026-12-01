@@ -81,6 +81,7 @@ jest.mock("@clerk/expo", () => ({
       fullName: "Test User",
       primaryEmailAddress: { emailAddress: "test@example.com" },
       emailAddresses: [{ emailAddress: "test@example.com" }],
+      delete: jest.fn(async () => {}),
     },
   })),
   useSignIn: jest.fn(() => ({

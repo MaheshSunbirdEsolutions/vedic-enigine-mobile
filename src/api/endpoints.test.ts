@@ -26,6 +26,7 @@ describe("engine endpoints", () => {
     await api.email.status();
     await api.email.previewHoroscope({ kind: "rashi", sign: "Aries", tz: "Asia/Kolkata", lat: 28.6139, lon: 77.209, lang: "en", day: "2026-11-27" });
     await api.email.sendHoroscope({ to_email: "a@b.com", kind: "rashi", sign: "Aries", tz: "Asia/Kolkata", lat: 28.6139, lon: 77.209, lang: "en", day: "2026-11-27" });
+    await api.auth.deleteMe();
     await api.meta.places("mandi");
 
     const calls = request.mock.calls.map(([path, o]) => [path, o]);
@@ -42,7 +43,8 @@ describe("engine endpoints", () => {
     expect(calls[10]).toEqual(["/email/status", expect.anything()]);
     expect(calls[11]).toEqual(["/email/horoscope", expect.objectContaining({ body: expect.objectContaining({ preview_only: true }) })]);
     expect(calls[12]).toEqual(["/email/horoscope", expect.objectContaining({ body: expect.objectContaining({ preview_only: false, to_email: "a@b.com" }) })]);
-    expect(calls[13]).toEqual(["/places", expect.objectContaining({ query: { q: "mandi", limit: 10 } })]);
+    expect(calls[13]).toEqual(["/me", { method: "DELETE" }]);
+    expect(calls[14]).toEqual(["/places", expect.objectContaining({ query: { q: "mandi", limit: 10 } })]);
   });
 });
 
