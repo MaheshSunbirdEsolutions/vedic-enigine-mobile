@@ -184,11 +184,23 @@ describe("Protected screens and controls when signed out", () => {
     await fireEvent.press(screen.getByTestId("settings-delete-account"));
     await waitFor(() => expect(mockApi.auth.deleteMe).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("/(auth)/sign-in"));
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Delete account",
+      "Permanently delete your account, profile, and all saved kundlis? This cannot be undone.",
+      expect.any(Array),
+      expect.any(Object),
+    );
     expect(signOut).toHaveBeenCalledTimes(1);
     expect(deleteAccount).not.toHaveBeenCalled();
 
-    // If backend deletion fails, surface inline error and keep session/screen intact.
+    // If backend deletion fails, surface inline error (with HTTP status/detail when present) and keep session intact.
     mockReplace.mockClear();
+    mockApi.auth.deleteMe.mockRejectedValueOnce(
+      new ApiError({ kind: "http", status: 405, path: "/me", detail: "Method Not Allowed" }),
+    );
+    await fireEvent.press(screen.getByTestId("settings-delete-account"));
+    expect(await screen.findByText(/405: Method Not Allowed/)).toBeTruthy();
+
     mockApi.auth.deleteMe.mockRejectedValueOnce(new ApiError({ kind: "network", path: "/me" }));
     await fireEvent.press(screen.getByTestId("settings-delete-account"));
     expect(await screen.findByText(/Cannot reach the Vedic Engine/)).toBeTruthy();

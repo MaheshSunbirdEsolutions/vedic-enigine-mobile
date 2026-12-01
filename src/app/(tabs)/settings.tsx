@@ -3,7 +3,8 @@ import { Platform, StyleSheet, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { engineApi, errorMessageKey, queryKeys } from "@/api";
+import { engineApi, errorMessageKey, isApiError, queryKeys } from "@/api";
+import { formatClerkError } from "@/auth/clerkError";
 import { useAppAuth } from "@/auth/useAppAuth";
 import { LegalLinks } from "@/components/LegalLinks";
 import {
@@ -195,7 +196,7 @@ export default function SettingsScreen() {
   };
 
   const handleDeleteAccount = async () => {
-    if (!(await confirmAsync(t("auth_confirm_delete_account"), t("auth_delete_account"), t("cancel")))) return;
+    if (!(await confirmAsync(t("auth_delete_account"), t("auth_delete_account"), t("cancel"), t("auth_confirm_delete_account")))) return;
     setAccountError(null);
     setDeletingAccount(true);
     try {
@@ -218,7 +219,13 @@ export default function SettingsScreen() {
       toast(t("auth_account_deleted"));
       router.replace("/(auth)/sign-in");
     } catch (err) {
-      setAccountError(t(errorMessageKey(err)));
+      if (isApiError(err)) {
+        const base = t(errorMessageKey(err));
+        const info = err.kind === "http" ? [err.status, err.detail].filter(Boolean).join(": ") : "";
+        setAccountError(info ? `${base} (${info})` : base);
+      } else {
+        setAccountError(formatClerkError(err, t("err_unknown")));
+      }
     } finally {
       setDeletingAccount(false);
     }
