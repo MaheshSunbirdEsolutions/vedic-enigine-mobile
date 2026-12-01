@@ -37,6 +37,8 @@ describe("preferences", () => {
   it("remembers the selected horoscope kundli per user", () => {
     usePreferences.getState().setHoroscopeKundli("user_1", "k2");
     expect(usePreferences.getState().horoscopeKundliByUser.user_1).toBe("k2");
+    usePreferences.getState().clearHoroscopeKundli("user_1");
+    expect(usePreferences.getState().horoscopeKundliByUser.user_1).toBeUndefined();
   });
 });
 

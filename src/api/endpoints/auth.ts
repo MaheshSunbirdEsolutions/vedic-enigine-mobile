@@ -11,9 +11,15 @@ export type UserProfile = {
 
 type Opt = { signal?: AbortSignal };
 
+export type DeleteAccountResponse = {
+  deleted: string;
+  clerk_deleted: boolean;
+};
+
 /** Authenticated user profile endpoints (/me). */
 export const authEndpoints = (c: HttpClient) => ({
   me: (o: Opt = {}) => c.request<UserProfile>("/me", { signal: o.signal }),
   updateMe: (patch: { full_name?: string | null; preferred_lang?: "en" | "hi" }) =>
     c.request<UserProfile>("/me", { method: "PATCH", body: patch }),
+  deleteMe: () => c.request<DeleteAccountResponse>("/me", { method: "DELETE" }),
 });
