@@ -74,6 +74,24 @@ describe("report views render real engine data", () => {
     expect(screen.getAllByText(issuesHi.issues[0].area_name, { exact: false }).length).toBeGreaterThan(0);
   });
 
+  it("renders Bhrigu reading text according to the selected language with text_hi fallback", async () => {
+    const localizedBhrigu = {
+      ...bhrigu,
+      readings: [
+        { ...bhrigu.readings[0], text_en: "Sun in 5th house English reading" },
+        { ...bhrigu.readings[2], text: "Mars in 6th house localized reading" },
+      ],
+    };
+
+    await renderWithProviders(<BhriguReport r={localizedBhrigu} books={books} />, { lang: "en" });
+    expect(screen.getByText("Sun in 5th house English reading")).toBeTruthy();
+    expect(screen.getByText("Mars in 6th house localized reading")).toBeTruthy();
+
+    await renderWithProviders(<BhriguReport r={localizedBhrigu} books={books} />, { lang: "hi" });
+    expect(screen.getByText(bhrigu.readings[0].text_hi!)).toBeTruthy();
+    expect(screen.queryByText("Sun in 5th house English reading")).toBeNull();
+  });
+
   it("collapsible sections open on tap", async () => {
     await renderWithProviders(<LifelongReport r={lifelong} />);
     expect(screen.getByTestId("life-story-grid")).toBeTruthy();
