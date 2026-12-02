@@ -80,4 +80,18 @@ describe("buildReportHtml", () => {
     expect(wrongHtml).not.toContain("<svg");
     expect(fullHtml).toContain("<svg");
   });
+
+  it("uses localized Bhrigu reading text in HTML export based on language", () => {
+    const localizedBhrigu = {
+      ...bhrigu,
+      readings: [{ ...bhrigu.readings[0], text_en: "English Bhrigu reading" }],
+    };
+    const enHtml = buildReportHtml({ key: "bhrigu", title: "Bhrigu Samhita", kundli, data: localizedBhrigu, translator });
+    expect(enHtml).toContain("English Bhrigu reading");
+
+    const hiTranslator = createTranslator("hi", en as I18nBundle);
+    const hiHtml = buildReportHtml({ key: "bhrigu", title: "Bhrigu Samhita", kundli, data: localizedBhrigu, translator: hiTranslator });
+    expect(hiHtml).toContain("सूर्य पाँचयें भाव में मित्र गुरु की राशि पर");
+    expect(hiHtml).not.toContain("English Bhrigu reading");
+  });
 });

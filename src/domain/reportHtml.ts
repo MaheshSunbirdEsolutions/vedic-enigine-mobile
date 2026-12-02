@@ -3,7 +3,7 @@
  * Pure functions, no React — tested directly in unit tests.
  */
 import type { Translator } from "@/i18n/translate";
-import type { Chart, Kundli, SimpleReport } from "@/types/api";
+import type { Chart, Kundli, Lang, SimpleReport } from "@/types/api";
 import { labelsBySign, SIGNS } from "./chart";
 import { labelPositions, NORTH_LINES, NORTH_PLANET_ANCHOR, NORTH_SIGN_ANCHOR } from "./chartGeometry";
 import { describeBirth } from "./birth";
@@ -495,13 +495,19 @@ function tirthaBody(r: Json, tr: Translator): string {
     ${h2(tr.t("temple_directory"))}${(r.directory ?? []).map(templeCard).join("")}`;
 }
 
+/** Picks the Bhrigu Samhita reading text for the selected language, falling back to `text_hi`. */
+export function bhriguReadingText(reading: Json, lang: Lang): string {
+  if (lang === "hi") return reading?.text_hi ?? reading?.text ?? "";
+  return reading?.text_en ?? reading?.text ?? reading?.text_hi ?? "";
+}
+
 function bhriguBody(r: Json, tr: Translator): string {
   return `${note(tr.t("ocr_note"))}${h3(`${tr.t("bhrigu_lagna")}: ${tr.T(r.lagna)}`)}
     ${(r.readings ?? [])
       .map(
         (x: Json) => `<div class="card">
           <div class="card-head"><strong>${esc(tr.T(x.planet))} – ${esc(tr.t("house"))} ${esc(x.house)}</strong>${note(`p. ${x.printed_page}`)}</div>
-          ${x.found ? p(x.text_hi ?? "") : note(tr.t("not_split"))}
+          ${x.found ? p(bhriguReadingText(x, tr.lang)) : note(tr.t("not_split"))}
         </div>`,
       )
       .join("")}${note(r.source ?? "")}`;

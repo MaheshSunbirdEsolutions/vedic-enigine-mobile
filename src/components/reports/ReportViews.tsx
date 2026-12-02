@@ -8,6 +8,7 @@ import { Linking, View } from "react-native";
 import { Chip, DataTable, SegmentedControl, Stat, StatRow, Text } from "@/components/ui";
 import { isCurrent } from "@/domain/dasha";
 import { formatDate, humanize } from "@/domain/format";
+import { bhriguReadingText } from "@/domain/reportHtml";
 import { useI18n } from "@/i18n/I18nProvider";
 import { makeStyles, radius, spacing, useTheme } from "@/theme";
 import {
@@ -556,7 +557,7 @@ export function YearlyReport({ r, onYear }: { r: Json; onYear: (y: number) => vo
 
 // ---------- Bhrigu Samhita ----------
 export function BhriguReport({ r, books }: { r: Json; books: Json }) {
-  const { t, T } = useI18n();
+  const { t, T, lang } = useI18n();
   return (
     <>
       <Note>{t("ocr_note")}</Note>
@@ -564,7 +565,7 @@ export function BhriguReport({ r, books }: { r: Json; books: Json }) {
       {r.readings.map((x: Json) => (
         <Block key={x.planet} tone={x.found ? "accent" : "neutral"} title={`${T(x.planet)} – ${t("house")} ${x.house}`} right={<Text variant="small">p. {x.printed_page}</Text>}>
           {x.found ? (
-            <><P>{x.text_hi}</P><PageLinks kind="bhrigu" pages={[x.pdf_page]} books={books} offset={8} /></>
+            <><P>{bhriguReadingText(x, lang)}</P><PageLinks kind="bhrigu" pages={[x.pdf_page]} books={books} offset={8} /></>
           ) : (
             <><Note>{t("not_split")}</Note><PageLinks kind="bhrigu" pages={x.block_pdf_pages} books={books} offset={8} /></>
           )}
