@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSignUp } from "@clerk/expo";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { queryKeys } from "@/api";
 import { formatClerkError } from "@/auth/clerkError";
-import { finishAuthNavigation, type AuthRouteParams } from "@/auth/navigation";
+import { finishAuthNavigation, safeGoBack, type AuthRouteParams } from "@/auth/navigation";
 import { useAppAuth } from "@/auth/useAppAuth";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { EmailVerifyStep } from "@/components/auth/EmailVerifyStep";
@@ -29,20 +29,26 @@ function ConfiguredSignUp({ onBack }: { onBack: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"submit" | "sso" | "resend" | null>(null);
-  const completedRef = useRef(false);
+  const completingRef = useRef(false);
+  const navigatedRef = useRef(false);
+
+  const navigateAfterAuth = useCallback(() => {
+    if (navigatedRef.current) return;
+    navigatedRef.current = true;
+    finishAuthNavigation(router, params);
+  }, [params, router]);
 
   const completeSignUp = async () => {
-    completedRef.current = true;
-    await queryClient.invalidateQueries({ queryKey: queryKeys.me });
-    finishAuthNavigation(router, params);
+    completingRef.current = true;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.me, refetchType: "none" }).catch(() => {});
+    navigateAfterAuth();
   };
 
   useEffect(() => {
-    if (isSignedIn && !completedRef.current) {
-      completedRef.current = true;
-      finishAuthNavigation(router, params);
+    if (isSignedIn && !completingRef.current && !navigatedRef.current) {
+      navigateAfterAuth();
     }
-  }, [isSignedIn, params, router]);
+  }, [isSignedIn, navigateAfterAuth]);
 
   const loading = busy !== null || fetchStatus === "fetching";
 
@@ -65,8 +71,12 @@ function ConfiguredSignUp({ onBack }: { onBack: () => void }) {
       if (res.error) return setError(formatClerkError(res.error, t("auth_failed")));
 
       if (signUp.status === "complete") {
+        completingRef.current = true;
         const fin = await signUp.finalize();
-        if (fin.error) return setError(formatClerkError(fin.error, t("auth_failed")));
+        if (fin.error) {
+          completingRef.current = false;
+          return setError(formatClerkError(fin.error, t("auth_failed")));
+        }
         await completeSignUp();
         return;
       }
@@ -75,6 +85,7 @@ function ConfiguredSignUp({ onBack }: { onBack: () => void }) {
       if (sent.error) return setError(formatClerkError(sent.error, t("auth_failed")));
       setStep("verify");
     } finally {
+      if (!navigatedRef.current) completingRef.current = false;
       setBusy(null);
     }
   };
@@ -90,13 +101,18 @@ function ConfiguredSignUp({ onBack }: { onBack: () => void }) {
       if (res.error) return setError(formatClerkError(res.error, t("auth_failed")));
 
       if (signUp.status === "complete") {
+        completingRef.current = true;
         const fin = await signUp.finalize();
-        if (fin.error) return setError(formatClerkError(fin.error, t("auth_failed")));
+        if (fin.error) {
+          completingRef.current = false;
+          return setError(formatClerkError(fin.error, t("auth_failed")));
+        }
         await completeSignUp();
         return;
       }
       setError(t("auth_failed"));
     } finally {
+      if (!navigatedRef.current) completingRef.current = false;
       setBusy(null);
     }
   };
@@ -109,6 +125,7 @@ function ConfiguredSignUp({ onBack }: { onBack: () => void }) {
       const sent = await signUp.verifications.sendEmailCode();
       if (sent.error) setError(formatClerkError(sent.error, t("auth_failed")));
     } finally {
+      if (!navigatedRef.current) completingRef.current = false;
       setBusy(null);
     }
   };
@@ -138,10 +155,10 @@ function ConfiguredSignUp({ onBack }: { onBack: () => void }) {
           <GoogleButton
             loading={busy === "sso"}
             disabled={loading}
-            onStart={() => { setError(null); setBusy("sso"); }}
+            onStart={() => { setError(null); setBusy("sso"); completingRef.current = true; }}
             onSuccess={completeSignUp}
             onError={setError}
-            onSettled={() => setBusy(null)}
+            onSettled={() => { if (!navigatedRef.current) completingRef.current = false; setBusy(null); }}
           />
           <TextField
             testID="auth-email"
@@ -195,7 +212,12 @@ export default function SignUpScreen() {
   const { isConfigured } = useAppAuth();
   const { t } = useI18n();
   const router = useRouter();
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)"));
+  const leavingRef = useRef(false);
+  const goBack = () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    safeGoBack(router);
+  };
 
   if (!isConfigured) {
     return (

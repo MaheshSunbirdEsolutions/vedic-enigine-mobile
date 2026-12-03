@@ -10,18 +10,19 @@ export const PLANET_ORDER = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus
 
 export const signIndex = (sign: string) => SIGNS.indexOf(sign as (typeof SIGNS)[number]);
 
-/** Planet → 0-based sign, for a divisional chart. */
-export function placementsFor(c: Chart, varga: "D1" | "D9"): { lagna: number; planets: Record<string, number> } {
-  if (varga === "D1") {
+/** Planet → 0-based sign, for a divisional or rotated chart. */
+export function placementsFor(c: Chart, varga: "D1" | "Chandra" | "D9"): { lagna: number; planets: Record<string, number> } {
+  if (varga === "D9") {
+    const v = c.vargas.D9;
     return {
-      lagna: c.lagna.sign_index - 1,
-      planets: Object.fromEntries(Object.entries(c.planets).map(([p, v]) => [p, v.sign_index - 1])),
+      lagna: signIndex(v.lagna),
+      planets: Object.fromEntries(Object.entries(v.planets).map(([p, s]) => [p, signIndex(s)])),
     };
   }
-  const v = c.vargas.D9;
+  const planets = Object.fromEntries(Object.entries(c.planets).map(([p, v]) => [p, v.sign_index - 1]));
   return {
-    lagna: signIndex(v.lagna),
-    planets: Object.fromEntries(Object.entries(v.planets).map(([p, s]) => [p, signIndex(s)])),
+    lagna: varga === "Chandra" ? c.planets.Moon.sign_index - 1 : c.lagna.sign_index - 1,
+    planets,
   };
 }
 

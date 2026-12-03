@@ -2,17 +2,19 @@
  * The kundli screen body: header with save/edit/delete, tab strip and tab content.
  * Used for saved kundlis (/kundli/[id]) and unsaved ones (/kundli/preview).
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import { errorMessageKey } from "@/api";
+import { safeGoBack } from "@/auth/navigation";
 import { useAppAuth } from "@/auth/useAppAuth";
 import { AskTab } from "@/components/tabs/AskTab";
 import { ChartTab } from "@/components/tabs/ChartTab";
 import { DashaTab } from "@/components/tabs/DashaTab";
 import { InterpretationTab } from "@/components/tabs/InterpretationTab";
+import { KpTab } from "@/components/tabs/KpTab";
 import { ReportsTab } from "@/components/tabs/ReportsTab";
 import { SadeSatiTab } from "@/components/tabs/SadeSatiTab";
 import { Button, Card, FadeSwitch, Icon, IconButton, InlineError, QueryView, Screen, SegmentedControl, SkeletonCards, SkeletonChart, Text, confirmAsync, tapFeedback, useToast } from "@/components/ui";
@@ -24,7 +26,7 @@ import { makeStyles, radius, spacing, useTheme } from "@/theme";
 import type { Kundli } from "@/types/api";
 import { BirthForm } from "./BirthForm";
 
-export const KUNDLI_TABS = ["chart", "dasha", "interp", "sade", "reports", "ask"] as const;
+export const KUNDLI_TABS = ["chart", "dasha", "interp", "sade", "kp", "reports", "ask"] as const;
 export type KundliTab = (typeof KUNDLI_TABS)[number];
 
 export function KundliView({ initial }: { initial: Kundli }) {
@@ -41,6 +43,7 @@ export function KundliView({ initial }: { initial: Kundli }) {
   const interp = useInterpretation(k, lang, tab === "interp");
   const save = useSaveKundli();
   const del = useDeleteKundli();
+  const deletedRef = useRef(false);
 
   const onSave = async (next: Kundli = k) => {
     if (!isSignedIn) {
@@ -65,8 +68,14 @@ export function KundliView({ initial }: { initial: Kundli }) {
       router.push("/(auth)/sign-in");
       return;
     }
+    if (del.isPending || deletedRef.current) return;
     if (!k.id || !(await confirmAsync(t("confirm_delete"), t("delete"), t("cancel")))) return;
-    try { await del.mutateAsync(k.id); toast(t("kundli_deleted")); router.back(); } catch { /* shown below */ }
+    try {
+      await del.mutateAsync(k.id);
+      deletedRef.current = true;
+      toast(t("kundli_deleted"));
+      safeGoBack(router);
+    } catch { /* shown below */ }
   };
   const actionError = save.error ?? del.error;
 
@@ -109,12 +118,13 @@ export function KundliView({ initial }: { initial: Kundli }) {
 
         <FadeSwitch id={tab}>
           {tab === "reports" ? <ReportsTab kundli={k} />
+            : tab === "kp" ? <KpTab kundli={k} chart={bundle.data?.chart} />
             : tab === "ask" ? <AskTab kundli={k} />
             : tab === "interp" ? (
               <QueryView query={interp} skeleton={<SkeletonCards count={4} />}>{(d) => <InterpretationTab data={d} />}</QueryView>
             ) : (
               <QueryView query={bundle} skeleton={<SkeletonChart />}>
-                {(d) => tab === "chart" ? <ChartTab chart={d.chart} /> : tab === "dasha" ? <DashaTab dasha={d.dasha} /> : <SadeSatiTab data={d.sade} />}
+                {(d) => tab === "chart" ? <ChartTab chart={d.chart} /> : tab === "dasha" ? <DashaTab dasha={d.dasha} chart={d.chart} birthIso={k.datetime_local} /> : <SadeSatiTab data={d.sade} />}
               </QueryView>
             )}
         </FadeSwitch>

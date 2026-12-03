@@ -84,6 +84,7 @@ d("engine contract", () => {
     ["nakshatra", ["janma_nakshatra", "taras", "birth_doshas", "remedy_days"]],
     ["tirtha", ["suggested", "directory", "tantra"]],
     ["bhrigu", ["lagna", "readings", "source"]],
+    ["kp", ["ayanamsa", "ascendant", "cusps", "planets", "ruling_planets", "four_step", "cuspal_interlink_sub", "cuspal_interlink_sub_sub", "nadi", "cusp_aspects", "today"]],
   ] as const)("report %s has the fields the app renders", async (id, keys) => {
     const r = await api.reports.raw<Record<string, unknown>>(id, { ...birth, lang: "hi", year: 2026, at });
     for (const k of keys) expect(r).toHaveProperty(k);

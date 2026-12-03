@@ -1,4 +1,6 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { useState } from "react";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { engineApi } from "@/api";
 import chart from "@/__fixtures__/chart.json";
 import dasha from "@/__fixtures__/dasha.json";
 import interp from "@/__fixtures__/interp.json";
@@ -17,7 +19,7 @@ import { SadeSatiTab } from "@/components/tabs/SadeSatiTab";
 import { SimpleReportView } from "@/components/tabs/SimpleReportView";
 import { usePreferences } from "@/state/preferences";
 import { renderWithProviders } from "@/test/render";
-import type { Chart, Dasha, Interpretation, MatchResult, Panchang, SadeSati, SimpleReport } from "@/types/api";
+import type { Chart, Dasha, Interpretation, Kundli, MatchResult, Panchang, SadeSati, SimpleReport } from "@/types/api";
 
 const now = new Date("2026-11-24T10:00:00+05:30");
 
@@ -32,22 +34,43 @@ describe("kundli drawing", () => {
 });
 
 describe("tabs render real engine responses", () => {
-  it("chart tab: stats, both charts, planet table; style switch is remembered", async () => {
+  it("chart tab: stats, Lagna & Chandra single option, all charts, planet table; style switch is remembered", async () => {
     await renderWithProviders(<ChartTab chart={chart as unknown as Chart} />);
     expect(screen.getByTestId("chart-D1")).toBeTruthy();
+    expect(screen.getByTestId("chart-Chandra")).toBeTruthy();
     expect(screen.getByTestId("chart-D9")).toBeTruthy();
     expect(screen.getAllByText("Leo").length).toBeGreaterThan(0); // lagna sign in the fixture
     expect(screen.getByText(chart.planets.Sun.degree_in_sign)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("chart-style-south"));
     expect(usePreferences.getState().chartStyle).toBe("south");
+
+    await fireEvent.press(screen.getByTestId("chart-view-lagna_chandra"));
+    expect(screen.getByTestId("chart-D1")).toBeTruthy();
+    expect(screen.getByTestId("chart-Chandra")).toBeTruthy();
+    expect(screen.queryByTestId("chart-D9")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("chart-view-d9"));
+    expect(screen.queryByTestId("chart-D1")).toBeNull();
+    expect(screen.queryByTestId("chart-Chandra")).toBeNull();
+    expect(screen.getByTestId("chart-D9")).toBeTruthy();
   });
 
   it("dasha tab: running periods are open and highlighted; rows toggle", async () => {
-    await renderWithProviders(<DashaTab dasha={dasha as Dasha} now={now} />);
+    await renderWithProviders(<DashaTab dasha={dasha as Dasha} chart={chart as unknown as Chart} now={now} />);
+    expect(screen.getByTestId("dasha-system-vimshottari")).toBeTruthy();
     expect(screen.getByText(/Jupiter – Saturn/)).toBeTruthy(); // running AD visible
     expect(screen.getByText(/Saturn – Ketu/)).toBeTruthy(); // running PD visible
     await fireEvent.press(screen.getByTestId("dasha-0"));
     expect(screen.getAllByText(/Venus – Venus/).length).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("dasha-system-char"));
+    expect(screen.getAllByText(/Leo/).length).toBeGreaterThan(0);
+
+    await fireEvent.press(screen.getByTestId("dasha-system-yogini"));
+    expect(screen.getAllByText(/Ulka/).length).toBeGreaterThan(0);
+
+    await fireEvent.press(screen.getByTestId("dasha-system-lalkitab"));
+    expect(screen.getAllByText(/Saturn Mahadasha/).length).toBeGreaterThan(0);
   });
 
   it("interpretation tab groups findings", async () => {
@@ -86,6 +109,45 @@ describe("tabs render real engine responses", () => {
     expect(screen.queryByText(/New kundli\s*…/)).toBeNull();
     await fireEvent.press(screen.getByTestId("groom-manual"));
     expect(screen.getByTestId("birth-form")).toBeTruthy();
+  });
+
+  it("person picker supports editing, saving, and removing a newly entered kundli", async () => {
+    const draft = {
+      name: "Arjun",
+      datetime_local: "1992-08-15T09:30:00",
+      tz: "Asia/Kolkata",
+      lat: 28.6139,
+      lon: 77.209,
+      place: "Delhi",
+    };
+    const createSpy = jest.spyOn(engineApi.kundlis, "create").mockResolvedValue({ ...draft, id: "saved-1" });
+
+    function Harness() {
+      const [val, setVal] = useState<Kundli | null>(draft);
+      return <PersonPicker testID="groom" title="Groom" saved={[]} value={val} onChange={setVal} onSaved={setVal} />;
+    }
+
+    await renderWithProviders(<Harness />, { auth: { isConfigured: true, isLoaded: true, isSignedIn: true } });
+    expect(screen.getByTestId("groom-save")).toBeTruthy();
+    expect(screen.getByTestId("groom-edit")).toBeTruthy();
+    expect(screen.getByTestId("groom-remove")).toBeTruthy();
+
+    // Edit pre-fills the new kundli details and updates on submit.
+    await fireEvent.press(screen.getByTestId("groom-edit"));
+    expect(screen.getByTestId("field-name").props.value).toBe("Arjun");
+    await fireEvent.changeText(screen.getByTestId("field-name"), "Arjun Sharma");
+    await fireEvent.press(screen.getByTestId("submit-birth"));
+    await waitFor(() => expect(screen.getByTestId("groom-value")).toHaveTextContent(/Arjun Sharma/));
+
+    // Save stores the new kundli and hides the Save button once it has an id.
+    await fireEvent.press(screen.getByTestId("groom-save"));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({ name: "Arjun Sharma" })));
+    await waitFor(() => expect(screen.queryByTestId("groom-save")).toBeNull());
+
+    // Remove clears the selected kundli.
+    await fireEvent.press(screen.getByTestId("groom-remove"));
+    expect(screen.queryByTestId("groom-value")).toBeNull();
+    createSpy.mockRestore();
   });
 
   it("works in Hindi", async () => {

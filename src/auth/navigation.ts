@@ -7,6 +7,15 @@ export type AuthRouteParams = {
   previewParams?: string;
 };
 
+/** Navigates back if the stack has history; otherwise replaces to the main tabs. */
+export function safeGoBack(router: AppRouter): void {
+  if (typeof router.canGoBack === "function" && router.canGoBack()) {
+    router.back();
+    return;
+  }
+  router.replace("/(tabs)");
+}
+
 /** Returns the user to the main app layout (or requested preview screen) after auth completes. */
 export function finishAuthNavigation(router: AppRouter, params: AuthRouteParams): void {
   if (params.previewParams) {
@@ -22,9 +31,5 @@ export function finishAuthNavigation(router: AppRouter, params: AuthRouteParams)
     router.replace(params.redirectTo as never);
     return;
   }
-  if (router.canGoBack()) {
-    router.back();
-    return;
-  }
-  router.replace("/(tabs)");
+  safeGoBack(router);
 }
