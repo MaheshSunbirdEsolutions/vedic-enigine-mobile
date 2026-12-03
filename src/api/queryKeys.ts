@@ -20,6 +20,7 @@ export const queryKeys = {
   dailyReport: (b: Birth, lang: Lang, day: string) => ["report", "daily", lang, day, ...birthKey(b)] as const,
   /** Detailed reports; the language sits at index 2 (see keepAcrossLanguage). */
   report: (id: string, b: Birth, lang: Lang, year: number, day: string) => ["report", id, lang, year, day, ...birthKey(b)] as const,
+  kpToday: (b: Birth, lang: Lang, day: string) => ["report", "kp-today", lang, day, ...birthKey(b)] as const,
   bookStatus: ["books-status"] as const,
   panchang: (day: string, lat: number, lon: number, tz: string) => ["panchang", day, lat, lon, tz] as const,
   dailyHoroscope: (day: string, lat: number, lon: number, tz: string, lang: Lang) =>

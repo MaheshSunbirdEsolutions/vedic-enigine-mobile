@@ -28,6 +28,8 @@ describe("engine endpoints", () => {
     await api.email.sendHoroscope({ to_email: "a@b.com", kind: "rashi", sign: "Aries", tz: "Asia/Kolkata", lat: 28.6139, lon: 77.209, lang: "en", day: "2026-11-27" });
     await api.auth.deleteMe();
     await api.meta.places("mandi");
+    await api.reports.raw("kp", { ...birth, lang: "en" });
+    await api.reports.kpToday({ ...birth, lang: "en", day: "2026-12-03" });
 
     const calls = request.mock.calls.map(([path, o]) => [path, o]);
     expect(calls[0]).toEqual(["/kundlis", expect.objectContaining({ query: { q: "ram" } })]);
@@ -45,6 +47,8 @@ describe("engine endpoints", () => {
     expect(calls[12]).toEqual(["/email/horoscope", expect.objectContaining({ body: expect.objectContaining({ preview_only: false, to_email: "a@b.com" }) })]);
     expect(calls[13]).toEqual(["/me", { method: "DELETE" }]);
     expect(calls[14]).toEqual(["/places", expect.objectContaining({ query: { q: "mandi", limit: 10 } })]);
+    expect(calls[15]).toEqual(["/report/kp", expect.objectContaining({ body: expect.objectContaining({ lang: "en" }) })]);
+    expect(calls[16]).toEqual(["/report/kp/today", expect.objectContaining({ body: expect.objectContaining({ day: "2026-12-03" }) })]);
   });
 });
 

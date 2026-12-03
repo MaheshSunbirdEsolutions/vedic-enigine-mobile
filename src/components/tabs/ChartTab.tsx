@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { KundliChart } from "@/components/kundli/KundliChart";
 import { Card, Chip, DataTable, SegmentedControl, Section, Stat, StatRow, Text, type Column } from "@/components/ui";
@@ -10,15 +10,20 @@ import { makeStyles, spacing } from "@/theme";
 import type { Chart, HouseRow, PlanetPos } from "@/types/api";
 
 type PlanetRow = { name: string; p: PlanetPos; retro: boolean };
+type ChartKind = "D1" | "Chandra" | "D9";
+type ChartView = "all" | "lagna_chandra" | "d9";
 
 export function ChartTab({ chart }: { chart: Chart }) {
   const styles = useStyles();
   const { t, T, abbr, lang } = useI18n();
   const style = usePreferences((s) => s.chartStyle);
   const setStyle = usePreferences((s) => s.setChartStyle);
+  const [view, setView] = useState<ChartView>("all");
   const retro = useMemo(() => retrogrades(chart), [chart]);
   const mark = lang === "en" ? "ᴿ" : "(व)";
-  const d1 = placementsFor(chart, "D1"), d9 = placementsFor(chart, "D9");
+  const d1 = placementsFor(chart, "D1");
+  const chandra = placementsFor(chart, "Chandra");
+  const d9 = placementsFor(chart, "D9");
   const moon = chart.planets.Moon;
   const ds = chart.doshas;
   const rows: PlanetRow[] = Object.entries(chart.planets).map(([name, p]) => ({ name, p, retro: retro[name] }));
@@ -64,16 +69,38 @@ export function ChartTab({ chart }: { chart: Chart }) {
       </StatRow>
       <SegmentedControl testID="chart-style" value={style} onChange={setStyle}
         segments={[{ value: "north", label: t("north") }, { value: "south", label: t("south") }]} />
-      {(["D1", "D9"] as const).map((v) => {
-        const pl = v === "D1" ? d1 : d9;
-        return (
-          <Card key={v} title={t(v.toLowerCase())}>
-            <KundliChart testID={`chart-${v}`} variant={style} lagna={pl.lagna} ascLabel={t("asc")} centreLabel={t("rashi")}
-              signLabel={(s) => (lang === "en" ? s.slice(0, 3) : T(s))}
-              bySign={labelsBySign(pl.planets, abbr, v === "D1" ? retro : {}, mark)} />
-          </Card>
-        );
-      })}
+      <SegmentedControl testID="chart-view" value={view} onChange={setView} scroll
+        segments={[
+          { value: "all", label: t("chart_all") },
+          { value: "lagna_chandra", label: t("chart_lagna_chandra") },
+          { value: "d9", label: t("chart_d9") },
+        ]} />
+      {(() => {
+        const chartMap: Record<ChartKind, {
+          title: string;
+          pl: { lagna: number; planets: Record<string, number> };
+          ascLabel: string;
+          centreLabel: string;
+          retro: Record<string, boolean>;
+        }> = {
+          D1: { title: t("d1"), pl: d1, ascLabel: t("asc"), centreLabel: t("rashi"), retro },
+          Chandra: { title: t("chandra"), pl: chandra, ascLabel: t("chandra_short"), centreLabel: t("chandra_short"), retro },
+          D9: { title: t("d9"), pl: d9, ascLabel: t("asc"), centreLabel: t("rashi"), retro: {} },
+        };
+        const visible: ChartKind[] =
+          view === "lagna_chandra" ? ["D1", "Chandra"] : view === "d9" ? ["D9"] : ["D1", "Chandra", "D9"];
+        return visible.map((kind) => {
+          const cfg = chartMap[kind];
+          return (
+            <Card key={kind} title={cfg.title}>
+              <KundliChart testID={`chart-${kind}`} variant={style} lagna={cfg.pl.lagna}
+                ascLabel={cfg.ascLabel} centreLabel={cfg.centreLabel}
+                signLabel={(s) => (lang === "en" ? s.slice(0, 3) : T(s))}
+                bySign={labelsBySign(cfg.pl.planets, abbr, cfg.retro, mark)} />
+            </Card>
+          );
+        });
+      })()}
       <Section title={t("positions")}>
         <DataTable scroll columns={planetCols} rows={rows} rowKey={(r) => r.name} />
       </Section>

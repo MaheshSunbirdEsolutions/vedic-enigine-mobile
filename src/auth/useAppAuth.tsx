@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
+import { createContext, createElement, useCallback, useContext, useMemo, type ReactNode } from "react";
 import { getClerkInstance, useAuth, useUser } from "@clerk/expo";
 
 import type { GetTokenOptions } from "./tokenBridge";
@@ -34,6 +34,18 @@ export function ClerkAppAuthProvider({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId, getToken, signOut } = useAuth();
   const { user } = useUser();
 
+  const stableGetToken = useCallback(
+    async (opts?: GetTokenOptions) => (await getToken(opts)) ?? null,
+    [getToken],
+  );
+  const stableSignOut = useCallback(async () => {
+    try {
+      await signOut();
+    } catch {
+      await getClerkInstance()?.setActive?.({ session: null });
+    }
+  }, [signOut]);
+
   const value = useMemo<AppAuthState>(() => {
     const email = user?.primaryEmailAddress?.emailAddress ?? user?.emailAddresses?.[0]?.emailAddress ?? null;
     const fullName = user?.fullName ?? null;
@@ -44,19 +56,13 @@ export function ClerkAppAuthProvider({ children }: { children: ReactNode }) {
       userId: userId ?? null,
       email,
       fullName,
-      getToken: async (opts) => (await getToken(opts)) ?? null,
-      signOut: async () => {
-        try {
-          await signOut();
-        } catch {
-          await getClerkInstance()?.setActive?.({ session: null });
-        }
-      },
+      getToken: stableGetToken,
+      signOut: stableSignOut,
       deleteAccount: async () => {
         await user?.delete();
       },
     };
-  }, [getToken, isLoaded, isSignedIn, signOut, user, userId]);
+  }, [isLoaded, isSignedIn, stableGetToken, stableSignOut, user, userId]);
 
   return createElement(AppAuthContext.Provider, { value }, children);
 }

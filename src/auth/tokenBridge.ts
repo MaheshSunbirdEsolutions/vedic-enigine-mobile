@@ -73,11 +73,17 @@ async function readSessionToken(opts?: GetTokenOptions): Promise<string | null> 
   }
 }
 
+const REFRESH_TIMEOUT_MS = 4000;
+
 /** Resolves a fresh Clerk session JWT, bypassing Clerk's cache if near expiry or requested. */
 export async function getAuthToken(opts?: GetTokenOptions): Promise<string | null> {
   const token = await readSessionToken(opts);
   if (!opts?.skipCache && token && isJwtExpiringSoon(token)) {
-    return (await readSessionToken({ skipCache: true })) ?? token;
+    const refreshed = await Promise.race([
+      readSessionToken({ skipCache: true }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), REFRESH_TIMEOUT_MS)),
+    ]);
+    return refreshed ?? token;
   }
   return token;
 }

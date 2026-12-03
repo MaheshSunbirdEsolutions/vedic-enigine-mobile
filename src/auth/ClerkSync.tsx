@@ -13,10 +13,14 @@ export function ClerkSync() {
   const queryClient = useQueryClient();
   const prevUserIdRef = useRef<string | null>(null);
   const syncedUserIdRef = useRef<string | null>(null);
+  const getTokenRef = useRef(getToken);
+  useEffect(() => {
+    getTokenRef.current = getToken;
+  }, [getToken]);
 
   useEffect(() => {
-    setAuthTokenGetter(isConfigured && isSignedIn ? getToken : null);
-  }, [getToken, isConfigured, isSignedIn]);
+    setAuthTokenGetter(isConfigured && isSignedIn ? (opts) => getTokenRef.current(opts) : null);
+  }, [isConfigured, isSignedIn]);
 
   useEffect(() => () => setAuthTokenGetter(null), []);
 
@@ -39,13 +43,24 @@ export function ClerkSync() {
 
     let cancelled = false;
     (async () => {
-      const token = await getToken();
+      const token = await getTokenRef.current();
       if (!token || cancelled) return;
-      const profile = await engineApi.auth.me();
+      const profile = await queryClient.fetchQuery({
+        queryKey: queryKeys.me,
+        queryFn: ({ signal }) => engineApi.auth.me({ signal }),
+        staleTime: 5 * 60_000,
+      });
       if (cancelled) return;
       syncedUserIdRef.current = userId;
       queryClient.setQueryData(queryKeys.me, profile);
-      queryClient.invalidateQueries({ queryKey: queryKeys.kundlis.all }).catch(() => {});
+      const hasLoadedNonEmptyKundlis = queryClient
+        .getQueryCache()
+        .findAll({ queryKey: queryKeys.kundlis.all })
+        .some((q) => q.state.status === "success" && Array.isArray(q.state.data) && q.state.data.length > 0);
+      const isFetchingKundlis = queryClient.isFetching({ queryKey: queryKeys.kundlis.all }) > 0;
+      if (!hasLoadedNonEmptyKundlis && !isFetchingKundlis) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.kundlis.all }).catch(() => {});
+      }
     })().catch(() => {
       // Non-fatal: retry on next session update or explicit profile read.
     });
@@ -53,7 +68,7 @@ export function ClerkSync() {
     return () => {
       cancelled = true;
     };
-  }, [getToken, isConfigured, isLoaded, isSignedIn, queryClient, userId]);
+  }, [isConfigured, isLoaded, isSignedIn, queryClient, userId]);
 
   return null;
 }

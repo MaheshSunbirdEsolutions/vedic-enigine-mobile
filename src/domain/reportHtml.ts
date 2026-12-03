@@ -11,7 +11,7 @@ import { formatDate, humanize } from "./format";
 
 export type ReportExportKey =
   | "simple" | "daily" | "lifepred" | "yearpred" | "issues" | "wrong" | "full"
-  | "life" | "varsh" | "lk" | "nak" | "tirtha" | "bhrigu";
+  | "life" | "varsh" | "lk" | "nak" | "tirtha" | "bhrigu" | "kp";
 
 type Json = any;
 
@@ -501,6 +501,205 @@ export function bhriguReadingText(reading: Json, lang: Lang): string {
   return reading?.text_en ?? reading?.text ?? reading?.text_hi ?? "";
 }
 
+function kpBody(r: Json, tr: Translator): string {
+  const fmtHouses = (hs?: number[]) => (hs?.length ? hs.join(", ") : "—");
+  const fmtPlanets = (ps?: string[]) => (ps?.length ? ps.map((x) => tr.T(x)).join(", ") : "—");
+  const ayan = r.ayanamsa ? `${humanize(r.ayanamsa.name ?? "krishnamurti")} (${r.ayanamsa.dms ?? ""})` : "";
+  const asc = r.ascendant ?? {};
+  const rps = r.ruling_planets ?? {};
+  const today = r.today ?? {};
+  const todayRps = today.ruling_planets ?? rps;
+  const nadi = r.nadi ?? {};
+  const aspects = r.cusp_aspects ?? {};
+
+  const summaryStats = statsGrid([
+    { label: tr.t("ayanamsa"), value: ayan },
+    { label: tr.t("lagna"), value: `${tr.T(asc.sign)} ${asc.degree_in_sign ?? ""}`.trim() },
+    { label: tr.t("kp_star_lord"), value: tr.T(asc.star_lord) },
+    { label: tr.t("kp_sub_lord"), value: tr.T(asc.sub_lord) },
+    { label: tr.t("kp_sub_sub_lord"), value: tr.T(asc.sub_sub_lord) },
+  ]);
+
+  const planetsTbl = table(
+    [tr.t("graha"), tr.t("house"), tr.t("sign"), tr.t("degree"), tr.t("nakshatra"), tr.t("kp_sign_lord"), tr.t("kp_star_lord"), tr.t("kp_sub_lord"), tr.t("kp_sub_sub_lord")],
+    (r.planets ?? []).map((x: Json) => [
+      `${tr.T(x.planet)}${x.retrograde ? " (R)" : ""}${x.untenanted ? ` · ${tr.t("kp_untenanted")}` : ""}`,
+      String(x.house ?? ""),
+      tr.T(x.sign),
+      x.degree_in_sign ?? "",
+      `${tr.T(x.nakshatra)} (${x.pada ?? ""})`,
+      tr.T(x.sign_lord),
+      tr.T(x.star_lord),
+      tr.T(x.sub_lord),
+      tr.T(x.sub_sub_lord),
+    ]),
+  );
+
+  const cuspsTbl = table(
+    [tr.t("house"), tr.t("sign"), tr.t("degree"), tr.t("nakshatra"), tr.t("kp_sign_lord"), tr.t("kp_star_lord"), tr.t("kp_sub_lord"), tr.t("kp_sub_sub_lord"), tr.t("occupants")],
+    (r.cusps ?? []).map((c: Json) => [
+      String(c.house ?? ""),
+      tr.T(c.sign),
+      c.degree_in_sign ?? "",
+      `${tr.T(c.nakshatra)} (${c.pada ?? ""})`,
+      tr.T(c.sign_lord),
+      tr.T(c.star_lord),
+      tr.T(c.sub_lord),
+      tr.T(c.sub_sub_lord),
+      fmtPlanets(c.planets),
+    ]),
+  );
+
+  const nodeCards = Object.entries<any>(r.node_agents ?? {})
+    .map(
+      ([node, ag]) => `<div class="card">
+        <div class="card-head"><strong>${esc(tr.T(node))}</strong>${note(`${tr.t("kp_sign_lord")}: ${tr.T(ag.sign_lord)} · ${tr.t("kp_star_lord")}: ${tr.T(ag.star_lord)}`)}</div>
+        ${labelLine(tr.t("planets"), fmtPlanets(ag.represented_planets))}
+        ${labelLine(tr.t("house"), fmtHouses(ag.represented_houses))}
+      </div>`,
+    )
+    .join("");
+
+  const rpCard = `<div class="card">
+    <div class="card-head"><strong>${esc(tr.t("kp_ruling_planets"))}</strong>${note(rps.at ?? "")}</div>
+    ${labelLine(tr.t("vara_lord"), tr.T(rps.day_lord))}
+    ${labelLine(tr.t("lagna"), `${tr.T(rps.ascendant?.sign)} · ${tr.T(rps.ascendant?.sign_lord)} / ${tr.T(rps.ascendant?.star_lord)} / ${tr.T(rps.ascendant?.sub_lord)}`)}
+    ${labelLine(tr.t("moon_sign"), `${tr.T(rps.moon?.sign)} · ${tr.T(rps.moon?.sign_lord)} / ${tr.T(rps.moon?.star_lord)} / ${tr.T(rps.moon?.sub_lord)}`)}
+    <div class="chips">${(rps.ruling_planets ?? []).map((rp: Json) => tag(`${tr.T(rp.planet)} ×${rp.weight}${rp.retrograde ? " (R)" : ""}`, rp.retrograde ? "mixed" : "accent")).join("")}</div>
+  </div>`;
+
+  const houseSigTbl = table(
+    [tr.t("house"), tr.t("sign"), "A", "B", "C", "D", tr.t("kp_significators_rps")],
+    (r.house_significators ?? []).map((h: Json) => [
+      String(h.house ?? ""),
+      `${tr.T(h.sign)} (${tr.T(h.owner)})`,
+      fmtPlanets(h.level_a),
+      fmtPlanets(h.level_b),
+      fmtPlanets(h.level_c),
+      fmtPlanets(h.level_d),
+      fmtPlanets(h.significators),
+    ]),
+  );
+
+  const planetSigTbl = table(
+    [tr.t("graha"), tr.t("house"), tr.t("kp_star_lord"), tr.t("kp_sub_lord"), tr.t("kp_focus_houses")],
+    (r.planet_significators ?? []).map((x: Json) => [
+      tr.T(x.planet),
+      String(x.house ?? ""),
+      `${tr.T(x.star_lord)} (${fmtHouses(x.star_lord_houses)})`,
+      tr.T(x.sub_lord),
+      fmtHouses(x.signified_houses),
+    ]),
+  );
+
+  const fourStepTbl = table(
+    [tr.t("graha"), "1", "2", "3", "4", tr.t("all")],
+    (r.four_step ?? []).map((f: Json) => [
+      `${tr.T(f.planet)}${f.untenanted ? ` (${tr.t("kp_untenanted")})` : ""}`,
+      `${tr.T(f.step_1?.lord)}: ${fmtHouses(f.step_1?.houses)}`,
+      `${tr.T(f.step_2?.lord)}: ${fmtHouses(f.step_2?.houses)}`,
+      `${tr.T(f.step_3?.lord)}: ${fmtHouses(f.step_3?.houses)}`,
+      `${tr.T(f.step_4?.lord)}: ${fmtHouses(f.step_4?.houses)}`,
+      fmtHouses(f.all_houses),
+    ]),
+  );
+
+  const interlinkSubTbl = table(
+    [tr.t("house"), tr.t("kp_sub_lord"), "Involvement", tr.t("kp_sub_sub_lord"), "Commitment", tr.t("verdict")],
+    (r.cuspal_interlink_sub ?? []).map((x: Json) => [
+      `${x.house} (${tr.T(x.sign)})`,
+      `${tr.T(x.sub_lord)} → ${tr.T(x.sub_star_lord)}`,
+      fmtHouses(x.involvement),
+      tr.T(x.sub_sub_lord),
+      fmtHouses(x.commitment),
+      x.verdict ?? "",
+    ]),
+  );
+
+  const interlinkSubSubTbl = table(
+    [tr.t("house"), tr.t("kp_sub_lord"), tr.t("kp_sub_sub_lord"), "CSSL Star", tr.t("all"), tr.t("verdict")],
+    (r.cuspal_interlink_sub_sub ?? []).map((x: Json) => [
+      String(x.house ?? ""),
+      `${tr.T(x.sub_lord)} (${fmtHouses(x.sub_houses)})`,
+      `${tr.T(x.sub_sub_lord)} (${fmtHouses(x.sub_sub_houses)})`,
+      `${tr.T(x.cssl_star_lord)} (${fmtHouses(x.cssl_star_houses)})`,
+      fmtHouses(x.final_houses),
+      x.verdict ?? "",
+    ]),
+  );
+
+  const nadiV1Tbl = table(
+    [tr.t("graha"), "PL", "NL", "SL", "Strong", "Supporting"],
+    (nadi.view1 ?? []).map((x: Json) => [
+      tr.T(x.planet),
+      `${tr.T(x.line_pl?.lord)} (${fmtHouses(x.line_pl?.houses)})`,
+      `${tr.T(x.line_nl?.lord)} (${fmtHouses(x.line_nl?.houses)})`,
+      `${tr.T(x.line_sl?.lord)} (${fmtHouses(x.line_sl?.houses)})`,
+      fmtHouses(x.strong_houses),
+      fmtHouses(x.supporting_houses),
+    ]),
+  );
+
+  const nadiV2Tbl = table(
+    [tr.t("house"), tr.t("kp_sub_lord"), "Strong", "Sub-level", tr.t("all")],
+    (nadi.view2_houses ?? []).map((x: Json) => [
+      String(x.house ?? ""),
+      tr.T(x.cusp_sub_lord),
+      fmtPlanets(x.strong_planets),
+      fmtPlanets(x.sub_level_planets),
+      fmtPlanets(x.all_planets),
+    ]),
+  );
+
+  const aspectHitsTbl = table(
+    [tr.t("house"), tr.t("graha"), "Aspect", "Orb", "Nature"],
+    (aspects.hits ?? []).map((h: Json) => [
+      `${h.cusp} (${tr.T(h.cusp_sign)})`,
+      `${tr.T(h.planet)} (H${h.planet_house})`,
+      `${h.aspect ?? ""} (${h.angle ?? ""}°)`,
+      h.orb_dms ?? "",
+      h.nature ?? "",
+    ]),
+  );
+
+  const todayDasha = today.dasha ?? {};
+  const todayTransitsTbl = table(
+    [tr.t("graha"), tr.t("house"), tr.t("sign"), tr.t("nakshatra"), tr.t("kp_star_lord"), tr.t("kp_sub_lord"), "RP / Dasha"],
+    (today.transits ?? []).map((x: Json) => [
+      `${tr.T(x.planet)}${x.retrograde ? " (R)" : ""}`,
+      String(x.natal_house ?? ""),
+      `${tr.T(x.sign)} ${x.degree_in_sign ?? ""}`,
+      tr.T(x.nakshatra),
+      tr.T(x.star_lord),
+      tr.T(x.sub_lord),
+      [x.nl_in_rp && "NL∈RP", x.sl_in_rp && "SL∈RP", x.dasha_sync && "Dasha"].filter(Boolean).join(" · ") || "—",
+    ]),
+  );
+
+  return `${summaryStats}
+    ${h2(tr.t("kp_planets"))}${planetsTbl}
+    ${h2(tr.t("kp_cusps"))}${cuspsTbl}
+    ${nodeCards ? `${h3(tr.t("kp_node_agents"))}${nodeCards}` : ""}
+    ${h2(tr.t("kp_significators_rps"))}${rpCard}
+    ${h3(tr.t("kp_house_significators"))}${houseSigTbl}
+    ${h3(tr.t("kp_planet_significators"))}${planetSigTbl}
+    ${h2(tr.t("kp_four_step"))}${fourStepTbl}
+    ${h2(tr.t("kp_cuspal_interlinks"))}
+    ${h3(tr.t("kp_interlink_sub"))}${interlinkSubTbl}
+    ${h3(tr.t("kp_interlink_sub_sub"))}${interlinkSubSubTbl}
+    ${h2(tr.t("kp_nadi"))}
+    ${h3(tr.t("kp_nadi_view1"))}${nadiV1Tbl}
+    ${h3(tr.t("kp_nadi_view2"))}${nadiV2Tbl}
+    ${h2(tr.t("kp_cusp_aspects"))}${aspectHitsTbl}
+    ${h2(tr.t("kp_today"))}
+    ${note(today.at ?? "")}
+    ${todayDasha.current ? labelLine(tr.t("running_now"), `${todayDasha.current.map((p: string) => tr.T(p)).join(" / ")}${todayDasha.sookshma ? ` / ${tr.T(todayDasha.sookshma)}` : ""}`) : ""}
+    ${today.summary?.focus_houses?.length ? labelLine(tr.t("kp_focus_houses"), fmtHouses(today.summary.focus_houses)) : ""}
+    ${today.summary?.dasha_rp_matches?.length ? labelLine(tr.t("kp_dasha_rp_sync"), fmtPlanets(today.summary.dasha_rp_matches)) : ""}
+    ${todayRps.ruling_planets ? `<div class="chips">${todayRps.ruling_planets.map((rp: Json) => tag(`${tr.T(rp.planet)} ×${rp.weight}`, "accent")).join("")}</div>` : ""}
+    ${todayTransitsTbl}`;
+}
+
 function bhriguBody(r: Json, tr: Translator): string {
   return `${note(tr.t("ocr_note"))}${h3(`${tr.t("bhrigu_lagna")}: ${tr.T(r.lagna)}`)}
     ${(r.readings ?? [])
@@ -527,6 +726,7 @@ const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator) => string
   nak: nakshatraBody,
   tirtha: tirthaBody,
   bhrigu: bhriguBody,
+  kp: kpBody,
 };
 
 /** Generates a complete HTML document for printing or PDF export of one report sub-tab. */

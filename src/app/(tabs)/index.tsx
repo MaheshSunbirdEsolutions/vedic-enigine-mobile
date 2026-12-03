@@ -40,7 +40,7 @@ export default function KundlisScreen() {
         <TextField testID="kundli-search" icon="search" value={search} onChangeText={setSearch} placeholder={t("search")}
           autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
       )}
-      {isSignedIn && list.isError && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
+      {isSignedIn && list.isError && !list.isRefetching && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
     </View>
   );
 
@@ -54,7 +54,7 @@ export default function KundlisScreen() {
           action={{ label: t("auth_sign_in"), icon: "log-in-outline", onPress: () => router.push("/(auth)/sign-in") }}
         />
       )
-      : list.isPending
+      : list.isPending || (list.isError && list.isRefetching)
         ? <SkeletonList />
         : list.isError
           ? undefined

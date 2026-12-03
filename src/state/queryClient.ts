@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { isApiError } from "@/api/errors";
 
 export function shouldRetry(failureCount: number, error: unknown): boolean {
-  if (isApiError(error) && !error.isRetryable) return false;
+  if (isApiError(error) && (!error.isRetryable || error.kind === "timeout")) return false;
   return failureCount < 2;
 }
 

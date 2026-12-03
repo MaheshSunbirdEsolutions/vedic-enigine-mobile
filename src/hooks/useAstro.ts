@@ -139,6 +139,33 @@ export function useReport<T = unknown>(id: ReportId, k: Birth, lang: Lang, year:
   });
 }
 
+/** Full KP System (Krishnamurti Paddhati) report. */
+export function useKpReport<T = unknown>(k: Birth, lang: Lang, enabled = true) {
+  const b = birthOf(k);
+  const day = todayIn(b.tz);
+  const queryKey = queryKeys.report("kp", b, lang, 0, day);
+  return useQuery({
+    queryKey,
+    queryFn: ({ signal }) => engineApi.reports.raw<T>("kp", { ...b, lang, at: nowIn(b.tz) }, { signal }),
+    placeholderData: (prev, prevQuery) => keepAcrossLanguage(prev, prevQuery, queryKey, 2),
+    staleTime: 30 * 60_000,
+    enabled,
+  });
+}
+
+/** My KP Today snapshot for a chosen date (`day`: YYYY-MM-DD). */
+export function useKpToday<T = unknown>(k: Birth, lang: Lang, day: string, enabled = true) {
+  const b = birthOf(k);
+  const queryKey = queryKeys.kpToday(b, lang, day);
+  return useQuery({
+    queryKey,
+    queryFn: ({ signal }) => engineApi.reports.kpToday<T>({ ...b, lang, day }, { signal }),
+    placeholderData: (prev, prevQuery) => keepAcrossLanguage(prev, prevQuery, queryKey, 2),
+    staleTime: 30 * 60_000,
+    enabled,
+  });
+}
+
 /** Which scanned book pages exist on the engine (used for "view page" links). */
 export function useBookStatus() {
   return useQuery({ queryKey: queryKeys.bookStatus, queryFn: ({ signal }) => engineApi.reports.bookStatus({ signal }), staleTime: Infinity, retry: false });

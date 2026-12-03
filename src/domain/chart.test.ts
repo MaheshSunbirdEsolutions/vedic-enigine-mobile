@@ -7,10 +7,13 @@ const c = chart as unknown as Chart;
 const abbr = (p: string) => p.slice(0, 2);
 
 describe("chart helpers", () => {
-  it("maps D1 and D9 placements to 0-based signs", () => {
+  it("maps D1, Chandra, and D9 placements to 0-based signs", () => {
     const d1 = placementsFor(c, "D1");
     expect(d1.lagna).toBe(c.lagna.sign_index - 1);
     expect(d1.planets.Sun).toBe(c.planets.Sun.sign_index - 1);
+    const chandra = placementsFor(c, "Chandra");
+    expect(chandra.lagna).toBe(c.planets.Moon.sign_index - 1);
+    expect(chandra.planets).toEqual(d1.planets);
     const d9 = placementsFor(c, "D9");
     expect(d9.lagna).toBe(signIndex(c.vargas.D9.lagna));
     expect(Object.keys(d9.planets)).toHaveLength(9);
