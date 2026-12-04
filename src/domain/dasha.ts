@@ -50,3 +50,19 @@ export const toggleKey = (set: Set<string>, key: string): Set<string> => {
   if (n.has(key)) n.delete(key); else n.add(key);
   return n;
 };
+
+/** Compact readable span between two ISO dates (e.g. "16y", "2y 6m", "4m 12d"). */
+export function formatDuration(startIso: string, endIso: string, units = { y: "y", m: "m", d: "d" }): string {
+  const days = Math.max(1, Math.round((new Date(endIso).getTime() - new Date(startIso).getTime()) / 86_400_000));
+  let y = Math.floor(days / 365.25);
+  const remAfterY = Math.max(0, Math.round(days - y * 365.25));
+  let m = Math.floor(remAfterY / 30.4375);
+  const d = Math.max(0, Math.round(remAfterY - m * 30.4375));
+  if (m >= 12) {
+    y += 1;
+    m = 0;
+  }
+  if (y >= 1) return m > 0 ? `${y}${units.y} ${m}${units.m}` : `${y}${units.y}`;
+  if (m >= 1) return d > 0 ? `${m}${units.m} ${d}${units.d}` : `${m}${units.m}`;
+  return `${Math.max(1, d)}${units.d}`;
+}

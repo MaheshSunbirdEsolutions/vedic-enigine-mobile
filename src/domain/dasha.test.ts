@@ -1,6 +1,6 @@
 import dasha from "@/__fixtures__/dasha.json";
 import type { Dasha } from "@/types/api";
-import { currentKeys, flattenDasha, isCurrent, toggleKey } from "./dasha";
+import { currentKeys, flattenDasha, formatDuration, isCurrent, toggleKey } from "./dasha";
 
 const d = dasha as Dasha;
 const now = new Date("2026-11-24T10:00:00+05:30");
@@ -28,5 +28,11 @@ describe("dasha", () => {
     const one = flattenDasha(d.mahadashas, toggleKey(new Set(), "0"), now);
     expect(one).toHaveLength(d.mahadashas.length + d.mahadashas[0].sub!.length);
     expect(toggleKey(new Set(["0"]), "0").size).toBe(0);
+  });
+
+  it("formats human-readable period durations", () => {
+    expect(formatDuration("2020-01-01", "2036-01-01")).toBe("16y");
+    expect(formatDuration("2026-01-01", "2028-07-02")).toBe("2y 6m");
+    expect(formatDuration("2026-01-01", "2026-05-15")).toBe("4m 12d");
   });
 });

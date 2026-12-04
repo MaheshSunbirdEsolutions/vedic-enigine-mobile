@@ -24,7 +24,7 @@ jest.mock("@/api", () => ({
   engineApi: {
     kundlis: { list: jest.fn(), get: jest.fn(), create: jest.fn(), update: jest.fn(), remove: jest.fn() },
     astro: { chart: jest.fn(), dasha: jest.fn(), sadeSati: jest.fn(), interpret: jest.fn() },
-    reports: { simple: jest.fn(), raw: jest.fn(), kpToday: jest.fn(), bookStatus: jest.fn() },
+    reports: { simple: jest.fn(), daily: jest.fn(), raw: jest.fn(), kpToday: jest.fn(), bookStatus: jest.fn() },
     ask: { status: jest.fn(), ask: jest.fn() },
     meta: { places: jest.fn() },
   },
@@ -77,6 +77,11 @@ describe("Kundli view", () => {
     mockApi.astro.chart.mockResolvedValue(chart);
     mockApi.astro.dasha.mockResolvedValue(dasha);
     mockApi.astro.sadeSati.mockResolvedValue(sade);
+    mockApi.reports.daily.mockResolvedValue({
+      date: "2026-12-04",
+      chandrabala: { moon_sign: "Gemini", house_from_moon: 11, house_from_lagna: 11, favourable: true, chandrashtama: false, status: "good", label: "Favourable", bindus: 5, sav: 30, note: "Good" },
+      transits: [{ planet: "Moon", sign: "Gemini", nakshatra: "Mrigashira", house_from_moon: 11, house_from_lagna: 11, good: true, bindus: 5, score: 1.1, text: "Favourable transit" }],
+    });
   });
 
   it("loads the chart bundle and switches tabs", async () => {

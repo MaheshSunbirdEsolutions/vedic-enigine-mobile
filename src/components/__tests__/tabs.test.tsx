@@ -19,9 +19,37 @@ import { SadeSatiTab } from "@/components/tabs/SadeSatiTab";
 import { SimpleReportView } from "@/components/tabs/SimpleReportView";
 import { usePreferences } from "@/state/preferences";
 import { renderWithProviders } from "@/test/render";
-import type { Chart, Dasha, Interpretation, Kundli, MatchResult, Panchang, SadeSati, SimpleReport } from "@/types/api";
+import type { Chart, DailyReport, Dasha, Interpretation, Kundli, MatchResult, Panchang, SadeSati, SimpleReport } from "@/types/api";
 
 const now = new Date("2026-11-24T10:00:00+05:30");
+const dailySample = {
+  date: "2026-12-04",
+  chandrabala: {
+    moon_sign: "Gemini",
+    house_from_moon: 11,
+    house_from_lagna: 11,
+    favourable: true,
+    chandrashtama: false,
+    status: "good",
+    label: "Favourable",
+    bindus: 5,
+    sav: 30,
+    note: "Good",
+  },
+  transits: [
+    {
+      planet: "Jupiter",
+      sign: "Gemini",
+      nakshatra: "Punarvasu",
+      house_from_moon: 11,
+      house_from_lagna: 11,
+      good: true,
+      bindus: 6,
+      score: 1.2,
+      text: "Supportive Jupiter transit today",
+    },
+  ],
+} as unknown as DailyReport;
 
 describe("kundli drawing", () => {
   const by = Array.from({ length: 12 }, (_, i) => (i === 0 ? ["Su", "Mo"] : []));
@@ -34,11 +62,18 @@ describe("kundli drawing", () => {
 });
 
 describe("tabs render real engine responses", () => {
-  it("chart tab: stats, Lagna & Chandra single option, all charts, planet table; style switch is remembered", async () => {
+  it("chart tab: stats, all sections visible by default, Lagna & Chandra and D9 options, style switch", async () => {
     await renderWithProviders(<ChartTab chart={chart as unknown as Chart} />);
     expect(screen.getByTestId("chart-D1")).toBeTruthy();
     expect(screen.getByTestId("chart-Chandra")).toBeTruthy();
     expect(screen.getByTestId("chart-D9")).toBeTruthy();
+    expect(screen.getByTestId("prastharashtakvarga-section")).toBeTruthy();
+    expect(screen.getByTestId("bhav-aspects-section")).toBeTruthy();
+    expect(screen.getByTestId("shodashvarga-section")).toBeTruthy();
+    expect(screen.getByTestId("char-dasha-section")).toBeTruthy();
+    expect(screen.getByTestId("western-section")).toBeTruthy();
+    expect(screen.getAllByText("Char Dasha").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Jaimini/)).toBeNull();
     expect(screen.getAllByText("Leo").length).toBeGreaterThan(0); // lagna sign in the fixture
     expect(screen.getByText(chart.planets.Sun.degree_in_sign)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("chart-style-south"));
@@ -48,11 +83,96 @@ describe("tabs render real engine responses", () => {
     expect(screen.getByTestId("chart-D1")).toBeTruthy();
     expect(screen.getByTestId("chart-Chandra")).toBeTruthy();
     expect(screen.queryByTestId("chart-D9")).toBeNull();
+    expect(screen.queryByTestId("prastharashtakvarga-section")).toBeNull();
+    expect(screen.queryByTestId("bhav-aspects-section")).toBeNull();
 
     await fireEvent.press(screen.getByTestId("chart-view-d9"));
     expect(screen.queryByTestId("chart-D1")).toBeNull();
     expect(screen.queryByTestId("chart-Chandra")).toBeNull();
     expect(screen.getByTestId("chart-D9")).toBeTruthy();
+  });
+
+  it("chart tab: Prastharashtakvarga, Aspect on Bhav Madhya, and vertical Shodashvarga options", async () => {
+    await renderWithProviders(<ChartTab chart={chart as unknown as Chart} dasha={dasha as Dasha} now={now} />);
+    expect(screen.getByTestId("vimshottari-section")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("chart-view-prastharashtakvarga"));
+    expect(screen.queryByTestId("chart-D1")).toBeNull();
+    expect(screen.queryByTestId("chart-D9")).toBeNull();
+    expect(screen.getByTestId("prastharashtakvarga-section")).toBeTruthy();
+    expect(screen.queryByTestId("bhav-aspects-section")).toBeNull();
+    expect(screen.queryByTestId("vimshottari-section")).toBeNull();
+    expect(screen.getByText("48")).toBeTruthy(); // Sun BAV grand total
+    expect(screen.getByText("337")).toBeTruthy(); // SAV total
+
+    await fireEvent.press(screen.getByTestId("prasthara-planet-Moon"));
+    expect(screen.getByText("49")).toBeTruthy(); // Moon BAV grand total
+
+    await fireEvent.press(screen.getByTestId("chart-view-bhav_aspects"));
+    expect(screen.queryByTestId("chart-D1")).toBeNull();
+    expect(screen.queryByTestId("prastharashtakvarga-section")).toBeNull();
+    expect(screen.queryByTestId("shodashvarga-section")).toBeNull();
+    expect(screen.getByTestId("bhav-aspects-section")).toBeTruthy();
+    expect(screen.getAllByText(/21°12′/).length).toBe(12); // Leo 21°11'48" rounded across 12 equal bhav madhyas
+
+    await fireEvent.press(screen.getByTestId("chart-view-shodashvarga"));
+    expect(screen.queryByTestId("chart-D1")).toBeNull();
+    expect(screen.queryByTestId("bhav-aspects-section")).toBeNull();
+    expect(screen.getByTestId("shodashvarga-section")).toBeTruthy();
+    expect(screen.getByTestId("shodashvarga-list")).toBeTruthy();
+    for (const v of ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"]) {
+      expect(screen.getByTestId(`shodash-${v}`)).toBeTruthy();
+    }
+  });
+
+  it("chart tab: Vimshottari Dasha option shows simple filters, level badges, and expandable MD/AD periods", async () => {
+    await renderWithProviders(<ChartTab chart={chart as unknown as Chart} dasha={dasha as Dasha} now={now} />);
+    await fireEvent.press(screen.getByTestId("chart-view-vimshottari"));
+    expect(screen.queryByTestId("chart-D1")).toBeNull();
+    expect(screen.queryByTestId("shodashvarga-section")).toBeNull();
+    expect(screen.getByTestId("vimshottari-section")).toBeTruthy();
+    expect(screen.getByText(/Jupiter – Saturn/)).toBeTruthy();
+    expect(screen.getAllByText("Active").length).toBe(3); // running MD, AD, PD
+
+    await fireEvent.press(screen.getByTestId("vimshottari-filter-running"));
+    expect(screen.getByText(/Jupiter – Saturn/)).toBeTruthy();
+    expect(screen.queryByTestId("vimshottari-0")).toBeNull(); // Venus MD is in the past
+
+    await fireEvent.press(screen.getByTestId("vimshottari-filter-md"));
+    expect(screen.getByTestId("vimshottari-0")).toBeTruthy();
+    expect(screen.queryByText(/Jupiter – Saturn/)).toBeNull(); // sub-periods hidden in Main Only
+
+    await fireEvent.press(screen.getByTestId("vimshottari-filter-all"));
+    await fireEvent.press(screen.getByTestId("vimshottari-0"));
+    expect(screen.getAllByText(/Venus – Venus/).length).toBeGreaterThan(0);
+
+    await fireEvent.press(screen.getByTestId("chart-view-char"));
+    expect(screen.queryByTestId("vimshottari-section")).toBeNull();
+    expect(screen.getByTestId("char-dasha-section")).toBeTruthy();
+    expect(screen.getAllByText("Char Dasha").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Jaimini/)).toBeNull();
+    expect(screen.getAllByText(/Leo/).length).toBeGreaterThan(0);
+
+    await fireEvent.press(screen.getByTestId("chart-view-western"));
+    expect(screen.queryByTestId("char-dasha-section")).toBeNull();
+    expect(screen.getByTestId("western-section")).toBeTruthy();
+    expect(screen.getByTestId("western-wheel")).toBeTruthy();
+    expect(screen.getAllByText(/Virgo/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Capricorn/).length).toBeGreaterThan(0);
+  });
+
+  it("chart tab: Transit Today option appears in all and switches cleanly", async () => {
+    await renderWithProviders(<ChartTab chart={chart as unknown as Chart} dailyReport={dailySample} now={now} />);
+    expect(screen.getByTestId("transit-section")).toBeTruthy();
+    expect(screen.getByText("Supportive Jupiter transit today")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("chart-view-transit"));
+    expect(screen.queryByTestId("chart-D1")).toBeNull();
+    expect(screen.queryByTestId("western-section")).toBeNull();
+    expect(screen.getByTestId("transit-section")).toBeTruthy();
+    expect(screen.getByTestId("transit-chart-rashi")).toBeTruthy();
+    expect(screen.getByTestId("transit-chart-moon")).toBeTruthy();
+    expect(screen.getByText(/5\/8 \(SAV 30\)/)).toBeTruthy();
   });
 
   it("dasha tab: running periods are open and highlighted; rows toggle", async () => {
@@ -64,6 +184,8 @@ describe("tabs render real engine responses", () => {
     expect(screen.getAllByText(/Venus – Venus/).length).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("dasha-system-char"));
+    expect(screen.getByText("Char Dasha")).toBeTruthy();
+    expect(screen.queryByText(/Jaimini/)).toBeNull();
     expect(screen.getAllByText(/Leo/).length).toBeGreaterThan(0);
 
     await fireEvent.press(screen.getByTestId("dasha-system-yogini"));
