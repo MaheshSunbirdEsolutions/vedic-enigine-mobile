@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Chip, Icon, SegmentedControl, Stat, StatRow, Text } from "@/components/ui";
 import { buildCharDasha, buildLalKitabDasha, buildYoginiDasha, YOGINI_CYCLE } from "@/domain/altDashas";
@@ -19,7 +19,7 @@ const SYSTEMS: { key: DashaSystem; label: string }[] = [
 ];
 
 /** Reusable expandable Mahadasha -> Antardasha -> Pratyantardasha view. */
-export function DashaTreeView({
+export const DashaTreeView = memo(function DashaTreeView({
   dasha,
   now,
   expanded: controlledExpanded,
@@ -138,7 +138,7 @@ export function DashaTreeView({
       ))}
     </>
   );
-}
+});
 
 /** Dasha tab: Vimshottari (MD → AD → PD), Char Dasha (Jaimini), Yogini Dasha, and Lal Kitab Dasha. */
 export function DashaTab({ dasha, chart, birthIso, now }: {

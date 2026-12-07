@@ -77,6 +77,7 @@ describe("Kundli view", () => {
     mockApi.astro.chart.mockResolvedValue(chart);
     mockApi.astro.dasha.mockResolvedValue(dasha);
     mockApi.astro.sadeSati.mockResolvedValue(sade);
+    mockApi.reports.raw.mockResolvedValue(kp);
     mockApi.reports.daily.mockResolvedValue({
       date: "2026-12-04",
       chandrabala: { moon_sign: "Gemini", house_from_moon: 11, house_from_lagna: 11, favourable: true, chandrashtama: false, status: "good", label: "Favourable", bindus: 5, sav: 30, note: "Good" },

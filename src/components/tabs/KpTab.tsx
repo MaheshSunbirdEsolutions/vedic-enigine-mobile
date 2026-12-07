@@ -9,7 +9,7 @@
  *   7. My KP Today (date-selectable snapshot)
  *   + Print / Download KP Report (PDF)
  */
-import { useState } from "react";
+import { memo, useState } from "react";
 import { View } from "react-native";
 import { DateField } from "@/components/form/DateField";
 import { Block, Chips, H2, H3, LabelLine, Note, rateTone, type Json } from "@/components/reports/parts";
@@ -287,11 +287,11 @@ function KpNadiSection({ r }: { r: Json }) {
   );
 }
 
-function KpAspectsSection({ r }: { r: Json }) {
+export const KpAspectsSection = memo(function KpAspectsSection({ r, testID = "kp-section-aspects" }: { r: Json; testID?: string }) {
   const { t, T } = useI18n();
   const aspects = r.cusp_aspects ?? {};
   return (
-    <View testID="kp-section-aspects">
+    <View testID={testID}>
       <H3>{t("kp_notable_hits")}</H3>
       <DataTable
         scroll
@@ -326,7 +326,7 @@ function KpAspectsSection({ r }: { r: Json }) {
       ))}
     </View>
   );
-}
+});
 
 function KpTodaySnapshot({ data }: { data: Json }) {
   const { t, T } = useI18n();

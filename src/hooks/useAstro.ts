@@ -140,16 +140,16 @@ export function useReport<T = unknown>(id: ReportId, k: Birth, lang: Lang, year:
 }
 
 /** Full KP System (Krishnamurti Paddhati) report. */
-export function useKpReport<T = unknown>(k: Birth, lang: Lang, enabled = true) {
-  const b = birthOf(k);
-  const day = todayIn(b.tz);
-  const queryKey = queryKeys.report("kp", b, lang, 0, day);
+export function useKpReport<T = unknown>(k: Birth | null, lang: Lang, enabled = true) {
+  const b = k ? birthOf(k) : null;
+  const day = todayIn(b?.tz ?? "Asia/Kolkata");
+  const queryKey = b ? queryKeys.report("kp", b, lang, 0, day) : (["report", "kp", "idle"] as const);
   return useQuery({
     queryKey,
-    queryFn: ({ signal }) => engineApi.reports.raw<T>("kp", { ...b, lang, at: nowIn(b.tz) }, { signal }),
-    placeholderData: (prev, prevQuery) => keepAcrossLanguage(prev, prevQuery, queryKey, 2),
+    queryFn: ({ signal }) => engineApi.reports.raw<T>("kp", { ...b!, lang, at: nowIn(b!.tz) }, { signal }),
+    placeholderData: (prev, prevQuery) => (b ? keepAcrossLanguage(prev, prevQuery, queryKey, 2) : undefined),
     staleTime: 30 * 60_000,
-    enabled,
+    enabled: !!b && enabled,
   });
 }
 

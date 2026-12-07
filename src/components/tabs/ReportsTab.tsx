@@ -3,20 +3,21 @@
  * The year applies to year-based reports; Print and Download PDF actions appear for the active
  * sub-tab once its data finishes loading.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View } from "react-native";
 import { useAppAuth } from "@/auth/useAppAuth";
 import { DateField } from "@/components/form/DateField";
 import { DailyView } from "@/components/horoscope/DailyView";
 import {
   BhriguReport, DoshaReport, FullReport, IssuesReport, LalKitabReport, LifeAreasReport, LifelongReport,
-  NakshatraReport, TirthaReport, VarshphalReport, YearlyReport,
+  NakshatraReport, NumerologyReport, TirthaReport, VarshphalReport, YearlyReport,
 } from "@/components/reports/ReportViews";
 import type { Json } from "@/components/reports/parts";
 import { Button, FadeSwitch, IconButton, InlineError, QueryView, SegmentedControl, SkeletonCards, Text } from "@/components/ui";
 import type { ReportId } from "@/api";
 import { todayIn } from "@/domain/birth";
 import { isValidDate } from "@/domain/birthForm";
+import { computeNumerologyReport } from "@/domain/numerology";
 import { useBookStatus, useChartBundle, useDailyReport, useReport, useSimpleReport } from "@/hooks/useAstro";
 import { useReportExport } from "@/hooks/useReportExport";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -36,6 +37,7 @@ export const REPORTS = [
   { key: "life", ep: "life-areas", label: "rep_life" },
   { key: "varsh", ep: "varshphal", label: "rep_varsh" },
   { key: "lk", ep: "lal-kitab", label: "rep_lk" },
+  { key: "numerology", ep: "numerology", label: "rep_numerology" },
   { key: "nak", ep: "nakshatra", label: "rep_nakshatra" },
   { key: "tirtha", ep: "tirtha", label: "rep_tirtha" },
   { key: "bhrigu", ep: "bhrigu", label: "rep_bhrigu" },
@@ -51,27 +53,37 @@ export function ReportsTab({ kundli }: { kundli: Kundli }) {
   const [rep, setRep] = useState<ReportKey>("simple");
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [day, setDay] = useState(() => todayIn(kundli.tz));
+  const [numNameEdit, setNumNameEdit] = useState<{ kundliId: string | undefined; value: string } | null>(null);
+  const numName = numNameEdit && numNameEdit.kundliId === kundli.id ? numNameEdit.value : (kundli.name ?? "");
+  const setNumName = (value: string) => setNumNameEdit({ kundliId: kundli.id, value });
   const cur = REPORTS.find((r) => r.key === rep)!;
   const isSimple = rep === "simple";
   const isDaily = rep === "daily";
+  const isNumerology = rep === "numerology";
   const validDay = isValidDate(day);
   const simple = useSimpleReport(kundli, lang, isSimple);
   const daily = useDailyReport(kundli, lang, day, isDaily && validDay);
-  const detailed = useReport<Json>(cur.ep as ReportId, kundli, lang, year, !isSimple && !isDaily);
+  const detailed = useReport<Json>(cur.ep as ReportId, kundli, lang, year, !isSimple && !isDaily && !isNumerology);
   const books = useBookStatus().data ?? { lalkitab: 0, bhrigu: 0 };
   const chart = useChartBundle(kundli).data?.chart;
+  const numerologyData = useMemo(
+    () => (isNumerology ? computeNumerologyReport(kundli, lang, numName) : null),
+    [isNumerology, kundli, lang, numName],
+  );
 
   const activeQuery = isSimple ? simple : isDaily ? daily : detailed;
+  const activeData = isNumerology ? numerologyData : activeQuery.data;
   const isSubTabAvailable =
-    activeQuery.isSuccess && !activeQuery.isPending && !activeQuery.isError && !activeQuery.isPlaceholderData && !!activeQuery.data;
-  const subTabKey = `${rep}:${isDaily ? day : year}:${lang}`;
+    isNumerology ||
+    (activeQuery.isSuccess && !activeQuery.isPending && !activeQuery.isError && !activeQuery.isPlaceholderData && !!activeQuery.data);
+  const subTabKey = `${rep}:${isDaily ? day : isNumerology ? numName : year}:${lang}`;
   const { busyAction, exportError, printReport, downloadPdf } = useReportExport(subTabKey);
 
   const exportInput = {
     key: rep,
     title: t(cur.label),
     kundli,
-    data: activeQuery.data,
+    data: activeData,
     chart,
     year,
   };
@@ -132,6 +144,8 @@ export function ReportsTab({ kundli }: { kundli: Kundli }) {
               />
             )}
           </QueryView>
+        ) : isNumerology && numerologyData ? (
+          <NumerologyReport r={numerologyData} nameValue={numName} onNameChange={setNumName} />
         ) : (
           <QueryView query={detailed} skeleton={<SkeletonCards count={4} lines={4} />}>
             {(r) => (

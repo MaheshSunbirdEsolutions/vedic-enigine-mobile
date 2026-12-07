@@ -99,6 +99,8 @@ export type AshtakavargaResult = {
   signs: readonly string[];
   bav: Record<BavPlanet, number[]>;
   sav: number[];
+  /** Combined 7-planet BAV + SAV matrix across all 12 signs. */
+  summary: PrastharaRow[];
   prasthara: Record<BavPlanet, PrastharaRow[]>;
 };
 
@@ -141,6 +143,14 @@ export function computeAshtakavarga(chart: Chart): AshtakavargaResult {
 
   const savTotal = sum(sav);
   const savRow: PrastharaRow = { contributor: "SAV", cells: sav, total: savTotal, isSummary: true };
+  const summary: PrastharaRow[] = [
+    ...BAV_PLANETS.map((planet) => ({
+      contributor: planet,
+      cells: bav[planet],
+      total: sum(bav[planet]),
+    })),
+    savRow,
+  ];
   const prasthara = {} as Record<BavPlanet, PrastharaRow[]>;
   for (const planet of BAV_PLANETS) {
     const totalRow: PrastharaRow = {
@@ -152,5 +162,5 @@ export function computeAshtakavarga(chart: Chart): AshtakavargaResult {
     prasthara[planet] = [...contributorRows[planet], totalRow, savRow];
   }
 
-  return { signs: SIGNS, bav, sav, prasthara };
+  return { signs: SIGNS, bav, sav, summary, prasthara };
 }

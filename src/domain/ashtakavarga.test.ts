@@ -8,6 +8,10 @@ describe("ashtakavarga calculator", () => {
   it("matches the engine's BAV and SAV totals for every planet and sign", () => {
     const res = computeAshtakavarga(c);
     expect(res.sav).toEqual(full.ashtakavarga.sav);
+    expect(res.summary).toHaveLength(BAV_PLANETS.length + 1);
+    expect(res.summary[BAV_PLANETS.length].contributor).toBe("SAV");
+    expect(res.summary[BAV_PLANETS.length].cells).toEqual(full.ashtakavarga.sav);
+    expect(res.summary[BAV_PLANETS.length].total).toBe(337);
     for (const p of BAV_PLANETS) {
       expect(res.bav[p]).toEqual(full.ashtakavarga.bav[p]);
     }

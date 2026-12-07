@@ -9,10 +9,11 @@ import { labelPositions, NORTH_LINES, NORTH_PLANET_ANCHOR, NORTH_SIGN_ANCHOR } f
 import { describeBirth } from "./birth";
 import { formatDate, humanize } from "./format";
 import { computeLalKitabMonths } from "./lalKitabMonths";
+import type { NumerologyReportData } from "./numerology";
 
 export type ReportExportKey =
   | "simple" | "daily" | "lifepred" | "yearpred" | "issues" | "wrong" | "full"
-  | "life" | "varsh" | "lk" | "nak" | "tirtha" | "bhrigu" | "kp";
+  | "life" | "varsh" | "lk" | "nak" | "tirtha" | "bhrigu" | "kp" | "numerology";
 
 type Json = any;
 
@@ -723,6 +724,95 @@ function bhriguBody(r: Json, tr: Translator): string {
       .join("")}${note(r.source ?? "")}`;
 }
 
+function numerologyBody(data: Json, tr: Translator): string {
+  const r = data as NumerologyReportData;
+  const kd = r.keyDetails;
+  const na = r.nameAnalysis;
+  const apt = r.auspiciousPlaceTime;
+  const hc = r.healthCareer;
+  const fr = r.fastsRemedies;
+
+  const stats = statsGrid([
+    { label: tr.t("num_mulank"), value: `${kd.mulank} · ${kd.rulingPlanet}` },
+    { label: tr.t("num_bhagyank"), value: `${kd.bhagyank} · ${kd.destinyPlanet}` },
+    { label: tr.t("num_namank"), value: `${kd.namank} (${kd.chaldeanCompound})` },
+  ]);
+
+  const keyDetailsCard = `<div class="card">
+    <div class="card-head"><strong>${esc(kd.name)} · ${esc(kd.dob)}</strong>${tag(kd.rulingPlanet, "accent")}</div>
+    ${labelLine(tr.t("place"), kd.place)}
+    ${labelLine(tr.t("num_ruling_planet"), kd.rulingPlanet)}
+    ${labelLine(tr.t("num_destiny_planet"), kd.destinyPlanet)}
+    ${labelLine(tr.t("num_friendly"), kd.friendlyNumbers.join(", "))}
+    ${labelLine(tr.t("num_neutral"), kd.neutralNumbers.join(", "))}
+    ${labelLine(tr.t("num_enemy"), kd.enemyNumbers.join(", "))}
+    ${labelLine(tr.t("num_lucky_colors"), kd.luckyColors.join(", "))}
+    ${labelLine(tr.t("num_avoid_colors"), kd.avoidColors.join(", "))}
+    ${labelLine(tr.t("num_lucky_days"), kd.luckyDays.join(", "))}
+    ${labelLine(tr.t("num_lucky_dates"), kd.luckyDates.join(", "))}
+    ${labelLine(tr.t("num_lucky_gem"), kd.luckyGem)}
+    ${labelLine(tr.t("num_lucky_metal"), kd.luckyMetal)}
+    ${labelLine(tr.t("num_direction"), kd.luckyDirection)}
+    ${labelLine(tr.t("num_deity"), kd.deity)}
+  </div>`;
+
+  const radicalCard = `<div class="card">
+    <div class="card-head"><strong>${esc(tr.t("num_mulank"))}: ${r.radical.number} (${tr.t("num_compound")}: ${r.radical.dayCompound})</strong>${tag(r.radical.planet, "accent")}</div>
+    ${p(r.radical.summary)}
+    ${h3(tr.t("num_strengths"))}${bullets(r.radical.strengths)}
+    ${h3(tr.t("num_cautions"))}${bullets(r.radical.cautions)}
+  </div>`;
+
+  const destinyCard = `<div class="card">
+    <div class="card-head"><strong>${esc(tr.t("num_bhagyank"))}: ${r.destiny.number} (${tr.t("num_compound")}: ${r.destiny.dateCompound})</strong>${tag(r.destiny.mulankSynergy, r.destiny.mulankSynergyTone)}</div>
+    ${p(r.destiny.summary)}
+  </div>`;
+
+  const nameCard = `<div class="card">
+    <div class="card-head"><strong>${esc(na.name)} · ${esc(tr.t("num_namank"))}: ${na.chaldeanSingle} (${na.chaldeanCompound})</strong>${tag(na.planet, na.overallTone)}</div>
+    ${labelLine(tr.t("num_chaldean"), `${na.chaldeanCompound} → ${na.chaldeanSingle}`)}
+    ${labelLine(tr.t("num_pythagorean"), `${na.pythagoreanCompound} → ${na.pythagoreanSingle}`)}
+    ${labelLine(tr.t("num_synergy_radical"), na.verdictWithRadical)}
+    ${labelLine(tr.t("num_synergy_destiny"), na.verdictWithDestiny)}
+    ${p(na.guidance)}
+    ${na.breakdown.length ? `<div class="chips">${na.breakdown.map((lv) => tag(`${lv.char}=${lv.chaldean}`, "neutral")).join("")}</div>` : ""}
+  </div>`;
+
+  const placeTimeCard = `<div class="card">
+    ${labelLine(tr.t("num_direction"), apt.directions)}
+    ${labelLine(tr.t("num_best_time"), apt.bestTimeOfDay)}
+    ${labelLine(tr.t("num_lucky_dates"), apt.luckyDates.join(", "))}
+    ${labelLine(tr.t("num_lucky_days"), apt.favourableDays.join(", "))}
+    ${h3(tr.t("num_months"))}${bullets(apt.favourableMonths)}
+    ${h3(tr.t("num_places"))}${bullets(apt.places)}
+  </div>`;
+
+  const healthCareerCard = `<div class="card">
+    ${labelLine(tr.t("num_work_style"), hc.workStyle)}
+    ${h3(tr.t("num_health_watch"))}${bullets(hc.healthRisks)}
+    ${h3(tr.t("num_health_tips"))}${bullets(hc.healthAdvice)}
+    ${h3(tr.t("num_careers"))}${bullets(hc.careerFields)}
+    ${note(tr.t("health_disclaimer"))}
+  </div>`;
+
+  const fastsRemediesCard = `<div class="card">
+    <div class="card-head"><strong>${esc(tr.t("num_fast_day"))}: ${esc(fr.fastDay)}</strong>${tag(fr.deity, "accent")}</div>
+    ${labelLine(tr.t("num_mantra"), fr.mantra)}
+    ${p(fr.fastPractice)}
+    ${h3(tr.t("num_charity"))}${bullets(fr.charities)}
+    ${h3(tr.t("num_remedy_list"))}${bullets(fr.remedies)}
+  </div>`;
+
+  return `${stats}
+    ${h2(tr.t("num_key_details"))}${keyDetailsCard}
+    ${h2(tr.t("num_radical"))}${radicalCard}
+    ${h2(tr.t("num_destiny"))}${destinyCard}
+    ${h2(tr.t("num_name"))}${nameCard}
+    ${h2(tr.t("num_place_time"))}${placeTimeCard}
+    ${h2(tr.t("num_health_career"))}${healthCareerCard}
+    ${h2(tr.t("num_fasts_remedies"))}${fastsRemediesCard}`;
+}
+
 const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator) => string> = {
   simple: simpleBody,
   daily: dailyBody,
@@ -738,6 +828,7 @@ const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator) => string
   tirtha: tirthaBody,
   bhrigu: bhriguBody,
   kp: kpBody,
+  numerology: numerologyBody,
 };
 
 /** Generates a complete HTML document for printing or PDF export of one report sub-tab. */

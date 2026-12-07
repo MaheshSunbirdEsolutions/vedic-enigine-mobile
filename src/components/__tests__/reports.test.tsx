@@ -127,9 +127,9 @@ describe("Reports tab", () => {
     mockApi.reports.raw.mockImplementation((id: string) => Promise.resolve({ lifelong, yearly }[id as "lifelong" | "yearly"]));
   });
 
-  it("offers all 13 reports without Expand all", async () => {
+  it("offers all 14 reports without Expand all", async () => {
     await renderWithProviders(<ReportsTab kundli={K} />);
-    expect(REPORTS).toHaveLength(13);
+    expect(REPORTS).toHaveLength(14);
     for (const r of REPORTS) expect(screen.getByTestId(`report-${r.key}`)).toBeTruthy();
     expect(screen.queryByTestId("expand-all")).toBeNull();
     expect(screen.queryByText(/web app/i)).toBeNull();
@@ -204,5 +204,30 @@ describe("Reports tab", () => {
     await fireEvent.press(screen.getByTestId("report-daily"));
     expect(await screen.findByText("Personalized daily report summary")).toBeTruthy();
     expect(screen.getByTestId("report-daily-date")).toBeTruthy();
+  });
+
+  it("renders the client-side Numerology report with all 7 sections and supports live name check + PDF export", async () => {
+    await renderWithProviders(<ReportsTab kundli={K} />);
+    await fireEvent.press(screen.getByTestId("report-numerology"));
+    expect(await screen.findByTestId("numerology-report")).toBeTruthy();
+    expect(mockApi.reports.raw).not.toHaveBeenCalledWith("numerology", expect.anything(), expect.anything());
+
+    expect(screen.getByText("Key Details")).toBeTruthy();
+    expect(screen.getByText("Radical Number (Mulank)")).toBeTruthy();
+    expect(screen.getByText("Destiny Number (Bhagyank)")).toBeTruthy();
+    expect(screen.getByText("Name Number (Namank)")).toBeTruthy();
+    expect(screen.getAllByText("Auspicious Place & Time").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Health & Career").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Fasts & Remedies").length).toBeGreaterThan(0);
+    expect(screen.getByText("9 · Mars")).toBeTruthy();
+    expect(screen.getByText("3 · Jupiter")).toBeTruthy();
+    expect(screen.getByText("5 (23)")).toBeTruthy();
+
+    // Update name input and verify Chaldean recomputation & Print HTML
+    await fireEvent.changeText(screen.getByTestId("numerology-name-input"), "Ram");
+    expect(screen.getByText("7 (7)")).toBeTruthy(); // R(2)+A(1)+M(4)=7
+
+    await fireEvent.press(screen.getByTestId("report-print-numerology"));
+    await waitFor(() => expect(Print.printAsync).toHaveBeenCalledWith({ html: expect.stringContaining("Ram") }));
   });
 });

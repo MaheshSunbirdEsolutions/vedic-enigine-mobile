@@ -5,10 +5,11 @@
  */
 import { useState } from "react";
 import { Linking, View } from "react-native";
-import { Chip, DataTable, SegmentedControl, Stat, StatRow, Text } from "@/components/ui";
+import { Chip, DataTable, SegmentedControl, Stat, StatRow, Text, TextField } from "@/components/ui";
 import { isCurrent } from "@/domain/dasha";
 import { formatDate, humanize } from "@/domain/format";
 import { computeLalKitabMonths } from "@/domain/lalKitabMonths";
+import type { NumerologyReportData } from "@/domain/numerology";
 import { bhriguReadingText } from "@/domain/reportHtml";
 import { useI18n } from "@/i18n/I18nProvider";
 import { makeStyles, radius, spacing, useTheme } from "@/theme";
@@ -610,6 +611,150 @@ export function BhriguReport({ r, books }: { r: Json; books: Json }) {
       ))}
       <Note>{r.source}</Note>
     </>
+  );
+}
+
+// ---------- Numerology ----------
+export function NumerologyReport({
+  r,
+  nameValue,
+  onNameChange,
+}: {
+  r: NumerologyReportData;
+  nameValue: string;
+  onNameChange: (v: string) => void;
+}) {
+  const { t } = useI18n();
+  const kd = r.keyDetails;
+  const na = r.nameAnalysis;
+  return (
+    <View testID="numerology-report">
+      <StatRow>
+        <Stat label={t("num_mulank")} value={`${kd.mulank} · ${kd.rulingPlanet}`} />
+        <Stat label={t("num_bhagyank")} value={`${kd.bhagyank} · ${kd.destinyPlanet}`} />
+        <Stat label={t("num_namank")} value={`${kd.namank} (${kd.chaldeanCompound})`} />
+      </StatRow>
+
+      <H2>{t("num_key_details")}</H2>
+      <Block tone="accent" title={`${kd.name} · ${kd.dob}`}>
+        <LabelLine label={t("place")}>{kd.place}</LabelLine>
+        <LabelLine label={t("num_ruling_planet")}>{kd.rulingPlanet}</LabelLine>
+        <LabelLine label={t("num_destiny_planet")}>{kd.destinyPlanet}</LabelLine>
+        <LabelLine label={t("num_friendly")}>{kd.friendlyNumbers.join(", ")}</LabelLine>
+        <LabelLine label={t("num_neutral")}>{kd.neutralNumbers.join(", ")}</LabelLine>
+        <LabelLine label={t("num_enemy")}>{kd.enemyNumbers.join(", ")}</LabelLine>
+        <LabelLine label={t("num_lucky_colors")}>{kd.luckyColors.join(", ")}</LabelLine>
+        <LabelLine label={t("num_avoid_colors")}>{kd.avoidColors.join(", ")}</LabelLine>
+        <LabelLine label={t("num_lucky_days")}>{kd.luckyDays.join(", ")}</LabelLine>
+        <LabelLine label={t("num_lucky_dates")}>{kd.luckyDates.join(", ")}</LabelLine>
+        <LabelLine label={t("num_lucky_gem")}>{kd.luckyGem}</LabelLine>
+        <LabelLine label={t("num_lucky_metal")}>{kd.luckyMetal}</LabelLine>
+        <LabelLine label={t("num_direction")}>{kd.luckyDirection}</LabelLine>
+        <LabelLine label={t("num_deity")}>{kd.deity}</LabelLine>
+      </Block>
+
+      <H2>{t("num_radical")}</H2>
+      <Block
+        tone="accent"
+        title={`${t("num_mulank")}: ${r.radical.number}`}
+        right={<Chip tone="accent" label={r.radical.planet} />}
+      >
+        <Chips>
+          <Chip tone="neutral" label={`${t("num_compound")}: ${r.radical.dayCompound} → ${r.radical.number}`} />
+        </Chips>
+        <P>{r.radical.summary}</P>
+        <H3>{t("num_strengths")}</H3>
+        <Bullets items={r.radical.strengths} />
+        <H3>{t("num_cautions")}</H3>
+        <Bullets items={r.radical.cautions} />
+      </Block>
+
+      <H2>{t("num_destiny")}</H2>
+      <Block
+        tone="accent"
+        title={`${t("num_bhagyank")}: ${r.destiny.number}`}
+        right={<Chip tone="accent" label={r.destiny.planet} />}
+      >
+        <Chips>
+          <Chip tone="neutral" label={`${t("num_compound")}: ${r.destiny.dateCompound} → ${r.destiny.number}`} />
+          <Chip tone={r.destiny.mulankSynergyTone} label={`${t("num_synergy_radical")}: ${r.destiny.mulankSynergy}`} />
+        </Chips>
+        <P>{r.destiny.summary}</P>
+      </Block>
+
+      <H2>{t("num_name")}</H2>
+      <Block
+        tone={na.overallTone}
+        title={`${t("num_namank")}: ${na.chaldeanSingle} (${na.chaldeanCompound})`}
+        right={<Chip tone="accent" label={na.planet} />}
+      >
+        <TextField
+          testID="numerology-name-input"
+          label={t("num_test_name")}
+          value={nameValue}
+          onChangeText={onNameChange}
+          placeholder="Mahesh"
+          autoCapitalize="words"
+        />
+        <Chips>
+          <Chip tone="accent" label={`${t("num_chaldean")}: ${na.chaldeanCompound} → ${na.chaldeanSingle}`} />
+          <Chip tone="neutral" label={`${t("num_pythagorean")}: ${na.pythagoreanCompound} → ${na.pythagoreanSingle}`} />
+        </Chips>
+        <Chips>
+          <Chip tone={na.verdictWithRadicalTone} label={`${t("num_synergy_radical")}: ${na.verdictWithRadical}`} />
+          <Chip tone={na.verdictWithDestinyTone} label={`${t("num_synergy_destiny")}: ${na.verdictWithDestiny}`} />
+        </Chips>
+        <P>{na.guidance}</P>
+        {na.breakdown.length > 0 && (
+          <>
+            <H3>{t("num_letter_breakdown")}</H3>
+            <Chips>
+              {na.breakdown.map((lv, i) => (
+                <Chip key={`${lv.char}-${i}`} tone="neutral" label={`${lv.char} = ${lv.chaldean}`} />
+              ))}
+            </Chips>
+          </>
+        )}
+      </Block>
+
+      <H2>{t("num_place_time")}</H2>
+      <Block tone="good" title={t("num_place_time")}>
+        <LabelLine label={t("num_direction")}>{r.auspiciousPlaceTime.directions}</LabelLine>
+        <LabelLine label={t("num_best_time")}>{r.auspiciousPlaceTime.bestTimeOfDay}</LabelLine>
+        <LabelLine label={t("num_lucky_dates")}>{r.auspiciousPlaceTime.luckyDates.join(", ")}</LabelLine>
+        <LabelLine label={t("num_lucky_days")}>{r.auspiciousPlaceTime.favourableDays.join(", ")}</LabelLine>
+        <H3>{t("num_months")}</H3>
+        <Bullets items={r.auspiciousPlaceTime.favourableMonths} />
+        <H3>{t("num_places")}</H3>
+        <Bullets items={r.auspiciousPlaceTime.places} />
+      </Block>
+
+      <H2>{t("num_health_career")}</H2>
+      <Block tone="neutral" title={t("num_health_career")}>
+        <LabelLine label={t("num_work_style")}>{r.healthCareer.workStyle}</LabelLine>
+        <H3>{t("num_health_watch")}</H3>
+        <Bullets items={r.healthCareer.healthRisks} />
+        <H3>{t("num_health_tips")}</H3>
+        <Bullets items={r.healthCareer.healthAdvice} />
+        <H3>{t("num_careers")}</H3>
+        <Bullets items={r.healthCareer.careerFields} />
+        <Note>{t("health_disclaimer")}</Note>
+      </Block>
+
+      <H2>{t("num_fasts_remedies")}</H2>
+      <Block tone="good" title={t("num_fasts_remedies")}>
+        <Chips>
+          <Chip tone="accent" label={`${t("num_fast_day")}: ${r.fastsRemedies.fastDay}`} />
+          <Chip tone="neutral" label={r.fastsRemedies.deity} />
+        </Chips>
+        <LabelLine label={t("num_mantra")}>{r.fastsRemedies.mantra}</LabelLine>
+        <P>{r.fastsRemedies.fastPractice}</P>
+        <H3>{t("num_charity")}</H3>
+        <Bullets items={r.fastsRemedies.charities} />
+        <H3>{t("num_remedy_list")}</H3>
+        <Bullets items={r.fastsRemedies.remedies} />
+      </Block>
+    </View>
   );
 }
 

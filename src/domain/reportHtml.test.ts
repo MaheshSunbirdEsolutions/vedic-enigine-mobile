@@ -11,6 +11,7 @@ import yearly from "@/__fixtures__/reports/yearly.json";
 import bhrigu from "@/__fixtures__/reports/bhrigu.json";
 import kp from "@/__fixtures__/reports/kp.json";
 import simple from "@/__fixtures__/simple.json";
+import { computeNumerologyReport } from "./numerology";
 import { createTranslator } from "@/i18n/translate";
 import type { I18nBundle, Kundli } from "@/types/api";
 import { buildReportHtml, type ReportExportKey } from "./reportHtml";
@@ -65,6 +66,7 @@ describe("buildReportHtml", () => {
     ["tirtha", "Temples & tantra", tirtha, tirtha.suggested[0].name],
     ["bhrigu", "Bhrigu Samhita", bhrigu, bhrigu.source],
     ["kp", "KP System", kp, "Placidus House Cusps"],
+    ["numerology", "Numerology", computeNumerologyReport(kundli, "en"), "ॐ अं अंगारकाय नमः"],
   ];
 
   it.each(cases)("builds unique printable HTML for %s", (key, title, data, marker) => {
