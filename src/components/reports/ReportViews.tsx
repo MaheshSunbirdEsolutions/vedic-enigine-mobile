@@ -8,6 +8,7 @@ import { Linking, View } from "react-native";
 import { Chip, DataTable, SegmentedControl, Stat, StatRow, Text } from "@/components/ui";
 import { isCurrent } from "@/domain/dasha";
 import { formatDate, humanize } from "@/domain/format";
+import { computeLalKitabMonths } from "@/domain/lalKitabMonths";
 import { bhriguReadingText } from "@/domain/reportHtml";
 import { useI18n } from "@/i18n/I18nProvider";
 import { makeStyles, radius, spacing, useTheme } from "@/theme";
@@ -219,6 +220,10 @@ function LkRows({ list, annual, books }: { list: Json[]; annual: boolean; books:
 
 export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
   const { t, T } = useI18n();
+  const months = computeLalKitabMonths(r.varshphal?.annual_houses);
+  const [monthFilter, setMonthFilter] = useState<string>("all");
+  const visibleMonths = monthFilter === "all" ? months : months.filter((m) => String(m.month) === monthFilter);
+
   return (
     <>
       <Note>{t("lk_note")}</Note>
@@ -226,6 +231,38 @@ export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
         <LkChart caption={t("lk_chart")} houses={r.varshphal.natal_houses} />
         <LkChart caption={`${t("lk_annual")} (${t("age_running")} ${r.age})`} houses={r.varshphal.annual_houses} />
       </ChartGrid>
+      {months.length > 0 && (
+        <View testID="lk-months-section">
+          <H3>{t("lk_12_months")}</H3>
+          <SegmentedControl
+            scroll
+            testID="lk-month-picker"
+            value={monthFilter}
+            onChange={setMonthFilter}
+            segments={[
+              { value: "all", label: t("chart_all") },
+              ...months.map((m) => ({ value: String(m.month), label: `${t("lk_month")} ${m.month}` })),
+            ]}
+          />
+          {visibleMonths.map((m) => (
+            <Block
+              key={m.month}
+              tone="neutral"
+              title={`${t("lk_month")} ${m.month}`}
+              right={<Text variant="small">{t("house")} {m.month} → 1</Text>}
+            >
+              <LkChart
+                testID={`lk-month-chart-${m.month}`}
+                caption={`${t("lk_month")} ${m.month} (${t("age_running")} ${r.age})`}
+                houses={m.houses}
+              />
+              {m.focusPlanets.length > 0 ? (
+                <Note>{t("lk_active_house")}: {m.focusPlanets.map(T).join(", ")}</Note>
+              ) : null}
+            </Block>
+          ))}
+        </View>
+      )}
       <LabelLine label={t("empty_houses")}>{r.empty_houses.join(", ")}</LabelLine>
       <LkRows list={r.planets} annual={false} books={books} />
       <H3>{t("lk_quick")}</H3>

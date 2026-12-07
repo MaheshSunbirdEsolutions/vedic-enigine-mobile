@@ -462,6 +462,9 @@ export const FALLBACK: Record<Lang, Table> = {
     chart_transit_today: "Transit Today",
     transit_rashi_chart: "Rashi Chart (Transit)",
     transit_moon_chart: "Moon Chart (Transit)",
+    lk_12_months: "12 Months Chart (Masik)",
+    lk_month: "Month",
+    lk_active_house: "Khana 1 focus",
   },
   hi: {
     loading: "लोड हो रहा है…", nav_home: "कुंडलियाँ", nav_horoscope: "राशिफल", nav_panchang: "पंचांग", nav_match: "गुण मिलान",
@@ -664,6 +667,9 @@ export const FALLBACK: Record<Lang, Table> = {
     chart_transit_today: "आज का गोचर",
     transit_rashi_chart: "राशि कुंडली (गोचर)",
     transit_moon_chart: "चंद्र कुंडली (गोचर)",
+    lk_12_months: "12 माह की कुंडली (मासिक)",
+    lk_month: "माह",
+    lk_active_house: "मुख्य भाव 1 ग्रह",
   },
 };
 

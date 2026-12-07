@@ -92,6 +92,18 @@ describe("report views render real engine data", () => {
     expect(screen.queryByText("Sun in 5th house English reading")).toBeNull();
   });
 
+  it("renders Lal Kitab 12 Months charts and filters by month", async () => {
+    await renderWithProviders(<LalKitabReport r={lalkitab} books={books} />);
+    expect(screen.getByTestId("lk-months-section")).toBeTruthy();
+    for (let m = 1; m <= 12; m++) {
+      expect(screen.getByTestId(`lk-month-chart-${m}`)).toBeTruthy();
+    }
+    await fireEvent.press(screen.getByTestId("lk-month-picker-5"));
+    expect(screen.getByTestId("lk-month-chart-5")).toBeTruthy();
+    expect(screen.queryByTestId("lk-month-chart-1")).toBeNull();
+    expect(screen.getByText(/Khana 1 focus: Sun, Mercury/)).toBeTruthy();
+  });
+
   it("collapsible sections open on tap", async () => {
     await renderWithProviders(<LifelongReport r={lifelong} />);
     expect(screen.getByTestId("life-story-grid")).toBeTruthy();

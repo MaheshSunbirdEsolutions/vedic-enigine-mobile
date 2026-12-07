@@ -8,6 +8,7 @@ import { labelsBySign, SIGNS } from "./chart";
 import { labelPositions, NORTH_LINES, NORTH_PLANET_ANCHOR, NORTH_SIGN_ANCHOR } from "./chartGeometry";
 import { describeBirth } from "./birth";
 import { formatDate, humanize } from "./format";
+import { computeLalKitabMonths } from "./lalKitabMonths";
 
 export type ReportExportKey =
   | "simple" | "daily" | "lifepred" | "yearpred" | "issues" | "wrong" | "full"
@@ -457,8 +458,18 @@ function varshphalBody(r: Json, tr: Translator): string {
 function lalKitabBody(r: Json, tr: Translator): string {
   const natal = Object.fromEntries(Object.entries<number>(r.varshphal.natal_houses).map(([k, h]) => [k, h - 1]));
   const annual = Object.fromEntries(Object.entries<number>(r.varshphal.annual_houses).map(([k, h]) => [k, h - 1]));
+  const months = computeLalKitabMonths(r.varshphal?.annual_houses);
+  const monthChartsHtml = months.length
+    ? `${h3(tr.t("lk_12_months"))}<div class="charts">${months
+        .map((m) => {
+          const placed = Object.fromEntries(Object.entries(m.houses).map(([k, h]) => [k, h - 1]));
+          return northChartSvg(`${tr.t("lk_month")} ${m.month}`, 0, placed, tr);
+        })
+        .join("")}</div>`
+    : "";
   return `${note(tr.t("lk_note"))}
     <div class="charts">${northChartSvg(tr.t("lk_chart"), 0, natal, tr)}${northChartSvg(`${tr.t("lk_annual")} (${tr.t("age_running")} ${r.age})`, 0, annual, tr)}</div>
+    ${monthChartsHtml}
     ${labelLine(tr.t("empty_houses"), (r.empty_houses ?? []).join(", "))}
     ${lkRowsHtml(r.planets, false, tr)}
     ${r.quick?.length ? `${h3(tr.t("lk_quick"))}${bullets(r.quick.filter(Boolean).map((q: Json) => `${tr.T(q.planet)}: ${q.text}`))}` : ""}
