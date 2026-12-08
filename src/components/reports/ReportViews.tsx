@@ -3,12 +3,13 @@
  * content as the web app. Each view takes the engine payload for POST /report/<id>.
  * The 12th, the simple summary, is SimpleReportView in components/tabs.
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Linking, View } from "react-native";
-import { Chip, DataTable, SegmentedControl, Stat, StatRow, Text, TextField } from "@/components/ui";
+import { Button, Chip, DataTable, IconButton, SegmentedControl, Stat, StatRow, Text, TextField } from "@/components/ui";
 import { isCurrent } from "@/domain/dasha";
 import { formatDate, humanize } from "@/domain/format";
 import { computeLalKitabMonths } from "@/domain/lalKitabMonths";
+import { analyzeLalKitabTeva, type HouseState, type PlanetHouseDignity } from "@/domain/lalKitabTeva";
 import type { NumerologyReportData } from "@/domain/numerology";
 import { bhriguReadingText } from "@/domain/reportHtml";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -219,6 +220,238 @@ function LkRows({ list, annual, books }: { list: Json[]; annual: boolean; books:
   );
 }
 
+const stateTone = (st: HouseState): "good" | "accent" | "mixed" =>
+  st === "awakened" ? "good" : st === "aspected" ? "accent" : "mixed";
+
+const dignityTone = (d: PlanetHouseDignity): "good" | "bad" | "mixed" | "neutral" =>
+  d === "exalted" || d === "pakka" || d === "friend_house" ? "good" : d === "debilitated" || d === "enemy_house" ? "bad" : "neutral";
+
+function LalKitabTevaWorksheet({
+  natalHouses,
+  annualHouses,
+  age,
+  quick,
+}: {
+  natalHouses: Record<string, number>;
+  annualHouses: Record<string, number>;
+  age: number;
+  quick: Json[];
+}) {
+  const { t, T, lang } = useI18n();
+  const s = useStyles();
+  const [mode, setMode] = useState<"natal" | "annual" | "worksheet">("natal");
+  const [wsHouses, setWsHouses] = useState<Record<string, number>>(() => ({ ...natalHouses }));
+  const [upayDays, setUpayDays] = useState<Record<string, number>>({});
+
+  const activeHouses = mode === "annual" ? annualHouses : mode === "worksheet" ? wsHouses : natalHouses;
+  const teva = useMemo(() => analyzeLalKitabTeva(activeHouses, lang), [activeHouses, lang]);
+
+  const stepPlanet = (planet: string, delta: number) => {
+    setWsHouses((prev) => {
+      const cur = prev[planet] ?? natalHouses[planet] ?? 1;
+      const next = ((cur - 1 + delta + 12) % 12) + 1;
+      return { ...prev, [planet]: next };
+    });
+  };
+
+  const quickList = useMemo(() => (quick ?? []).filter(Boolean), [quick]);
+
+  return (
+    <View testID="lk-teva-section">
+      <H2>{t("lk_teva")}</H2>
+      <Note>{t("lk_teva_note")}</Note>
+
+      <SegmentedControl
+        scroll
+        testID="lk-teva-mode"
+        value={mode}
+        onChange={setMode}
+        segments={[
+          { value: "natal", label: t("lk_teva_mode_natal") },
+          { value: "annual", label: `${t("lk_teva_mode_annual")} (${age})` },
+          { value: "worksheet", label: t("lk_teva_mode_worksheet") },
+        ]}
+      />
+
+      {mode === "worksheet" && (
+        <View testID="lk-worksheet-section">
+          <H3>{t("lk_worksheet")}</H3>
+          <Note>{t("lk_worksheet_note")}</Note>
+          <View style={s.wsActions}>
+            <Button
+              testID="lk-ws-load-natal"
+              size="sm"
+              variant="secondary"
+              label={t("lk_load_natal")}
+              onPress={() => setWsHouses({ ...natalHouses })}
+            />
+            <Button
+              testID="lk-ws-load-annual"
+              size="sm"
+              variant="secondary"
+              label={t("lk_load_annual")}
+              onPress={() => setWsHouses({ ...annualHouses })}
+            />
+          </View>
+          <LkChart testID="lk-ws-live-chart" caption={t("lk_live_chart")} houses={wsHouses} />
+          <H3>{t("lk_planet_movers")}</H3>
+          <View style={s.wsGrid}>
+            {PLANETS.map((planet) => {
+              const h = wsHouses[planet] ?? 1;
+              return (
+                <View key={planet} style={s.wsMover}>
+                  <Text weight="semibold" style={s.flex}>{T(planet)}</Text>
+                  <Text variant="small" testID={`lk-ws-house-${planet}`}>Khana {h}</Text>
+                  <View style={s.wsMoverBtns}>
+                    <IconButton
+                      testID={`lk-ws-move-${planet}-prev`}
+                      icon="chevron-back"
+                      size={28}
+                      label={`${planet} prev house`}
+                      onPress={() => stepPlanet(planet, -1)}
+                    />
+                    <IconButton
+                      testID={`lk-ws-move-${planet}-next`}
+                      icon="chevron-forward"
+                      size={28}
+                      label={`${planet} next house`}
+                      onPress={() => stepPlanet(planet, 1)}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      <StatRow>
+        <Stat label={t("lk_awakened_houses")} value={`${teva.awakenedHouses.length}/12`} />
+        <Stat label={t("lk_sleeping_houses")} value={String(teva.sleepingHouses.length)} />
+        <Stat label={t("pakka")} value={`${teva.pakkaCount}/9`} />
+        <Stat label={t("lk_sleeping_planets")} value={String(teva.sleepingPlanets.length)} />
+      </StatRow>
+
+      <View testID="lk-teva-flags">
+        <H3>{t("lk_teva_flags")}</H3>
+        {teva.flags.map((f) => (
+          <Block key={f.id} tone={f.tone} title={f.title}>
+            <P>{f.detail}</P>
+          </Block>
+        ))}
+      </View>
+
+      <H3>{t("lk_teva_houses")}</H3>
+      <View testID="lk-teva-house-table">
+        <DataTable
+          scroll
+          rows={teva.houseRows}
+          rowKey={(x) => String(x.house)}
+          columns={[
+            { key: "h", label: "#", width: 42, render: (x) => `H${x.house}` },
+            { key: "s", label: t("lk_fixed_sign"), width: 88, render: (x) => T(x.fixedSign) },
+            { key: "pk", label: t("pakka"), width: 105, render: (x) => x.pakkaLords.map(T).join(", ") },
+            { key: "oc", label: t("occupants"), width: 115, render: (x) => x.occupants.map(T).join(", ") || "—" },
+            {
+              key: "dr",
+              label: t("lk_drishti_from"),
+              width: 115,
+              render: (x) => (x.aspectedByHouses.length ? x.aspectedByHouses.map((n) => `H${n}`).join(", ") : "—"),
+            },
+            {
+              key: "st",
+              label: t("lk_state"),
+              width: 96,
+              render: (x) => <Chip tone={stateTone(x.state)} label={t(`lk_${x.state}`)} />,
+            },
+            { key: "tip", label: t("lk_awaken_tip"), width: 220, render: (x) => <Text variant="small">{x.awakeningTip}</Text> },
+          ]}
+        />
+      </View>
+
+      <H3>{t("lk_teva_planets")}</H3>
+      <View testID="lk-teva-planet-table">
+        <DataTable
+          scroll
+          rows={teva.planetRows}
+          rowKey={(x) => x.planet}
+          columns={[
+            { key: "p", label: t("graha"), width: 84, render: (x) => <Text weight="semibold">{T(x.planet)}</Text> },
+            { key: "h", label: t("house"), width: 54, render: (x) => `H${x.house}` },
+            {
+              key: "d",
+              label: t("dignity"),
+              width: 112,
+              render: (x) => (
+                <Chip
+                  tone={dignityTone(x.dignity)}
+                  label={t(x.dignity === "neutral" ? "lk_status_neutral" : `lk_status_${x.dignity}`)}
+                />
+              ),
+            },
+            {
+              key: "dr",
+              label: t("lk_aspects_to"),
+              width: 96,
+              render: (x) => (x.aspectsToHouses.length ? x.aspectsToHouses.map((n) => `H${n}`).join(", ") : "—"),
+            },
+            {
+              key: "st",
+              label: t("lk_state"),
+              width: 92,
+              render: (x) => (
+                <Chip
+                  tone={x.isSleepingPlanet ? "mixed" : "good"}
+                  label={x.isSleepingPlanet ? t("lk_sleeping_planet") : t("lk_awakened")}
+                />
+              ),
+            },
+          ]}
+        />
+      </View>
+
+      {quickList.length > 0 && (
+        <View testID="lk-upay-tracker">
+          <H3>{t("lk_upay_tracker")}</H3>
+          {quickList.map((q: Json) => {
+            const count = upayDays[q.planet] ?? 0;
+            return (
+              <Block
+                key={q.planet}
+                tone={count >= 43 ? "good" : "neutral"}
+                title={T(q.planet)}
+                right={<Chip tone={count >= 43 ? "good" : "accent"} label={`${count}/43 ${t("lk_upay_days")}`} />}
+              >
+                <P>{q.text}</P>
+                <ScoreBar ratio={Math.min(1, count / 43)} tone={count >= 43 ? "good" : "accent"} />
+                <View style={s.wsActions}>
+                  <Button
+                    testID={`lk-upay-inc-${q.planet}`}
+                    size="sm"
+                    variant="secondary"
+                    label={t("lk_upay_log_day")}
+                    disabled={count >= 43}
+                    onPress={() => setUpayDays((prev) => ({ ...prev, [q.planet]: Math.min(43, (prev[q.planet] ?? 0) + 1) }))}
+                  />
+                  {count > 0 && (
+                    <Button
+                      testID={`lk-upay-reset-${q.planet}`}
+                      size="sm"
+                      variant="ghost"
+                      label={t("lk_upay_reset")}
+                      onPress={() => setUpayDays((prev) => ({ ...prev, [q.planet]: 0 }))}
+                    />
+                  )}
+                </View>
+              </Block>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
   const { t, T } = useI18n();
   const months = computeLalKitabMonths(r.varshphal?.annual_houses);
@@ -265,6 +498,12 @@ export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
         </View>
       )}
       <LabelLine label={t("empty_houses")}>{r.empty_houses.join(", ")}</LabelLine>
+      <LalKitabTevaWorksheet
+        natalHouses={r.varshphal.natal_houses}
+        annualHouses={r.varshphal.annual_houses}
+        age={r.age}
+        quick={r.quick}
+      />
       <LkRows list={r.planets} annual={false} books={books} />
       <H3>{t("lk_quick")}</H3>
       <Bullets items={r.quick.filter(Boolean).map((q: Json) => <Text key={q.planet}><Text weight="semibold">{T(q.planet)}: </Text>{q.text}</Text>)} />
@@ -772,4 +1011,9 @@ const useStyles = makeStyles((t) => ({
   yearHead: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginBottom: spacing.sm },
   months: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.sm },
   month: { flexBasis: "47%", flexGrow: 1, padding: spacing.md, borderRadius: radius.md, backgroundColor: t.colors.card, borderWidth: 0.5, borderColor: t.colors.line, gap: 4 },
+  wsActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginVertical: spacing.xs },
+  wsGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginBottom: spacing.md },
+  wsMover: { flexBasis: "47%", flexGrow: 1, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: t.colors.card, borderWidth: 0.5, borderColor: t.colors.line },
+  wsMoverBtns: { flexDirection: "row", alignItems: "center" },
+  flex: { flex: 1 },
 }));

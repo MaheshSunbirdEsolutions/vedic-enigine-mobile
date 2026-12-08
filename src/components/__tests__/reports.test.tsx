@@ -104,6 +104,32 @@ describe("report views render real engine data", () => {
     expect(screen.getByText(/Khana 1 focus: Sun, Mercury/)).toBeTruthy();
   });
 
+  it("renders Lal Kitab Teva and Interactive Worksheet with live planet movers and 43-day tracker", async () => {
+    await renderWithProviders(<LalKitabReport r={lalkitab} books={books} />);
+    expect(screen.getByTestId("lk-teva-section")).toBeTruthy();
+    expect(screen.getByTestId("lk-teva-house-table")).toBeTruthy();
+    expect(screen.getByTestId("lk-teva-planet-table")).toBeTruthy();
+    expect(screen.getByTestId("lk-upay-tracker")).toBeTruthy();
+
+    // Switch to Worksheet mode
+    await fireEvent.press(screen.getByText("Worksheet"));
+    expect(screen.getByTestId("lk-worksheet-section")).toBeTruthy();
+    expect(screen.getByTestId("lk-ws-live-chart")).toBeTruthy();
+    expect(screen.getByTestId("lk-ws-house-Sun").props.children).toEqual(["Khana ", 5]);
+
+    // Move Sun to Khana 6 and check live state updates
+    await fireEvent.press(screen.getByTestId("lk-ws-move-Sun-next"));
+    expect(screen.getByTestId("lk-ws-house-Sun").props.children).toEqual(["Khana ", 6]);
+
+    // Load Annual preset (Mars becomes house 3)
+    await fireEvent.press(screen.getByTestId("lk-ws-load-annual"));
+    expect(screen.getByTestId("lk-ws-house-Mars").props.children).toEqual(["Khana ", 3]);
+
+    // Increment 43-day Upay tracker for Sun
+    await fireEvent.press(screen.getByTestId("lk-upay-inc-Sun"));
+    expect(screen.getByText("1/43 Days")).toBeTruthy();
+  });
+
   it("collapsible sections open on tap", async () => {
     await renderWithProviders(<LifelongReport r={lifelong} />);
     expect(screen.getByTestId("life-story-grid")).toBeTruthy();

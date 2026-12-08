@@ -9,6 +9,7 @@ import { labelPositions, NORTH_LINES, NORTH_PLANET_ANCHOR, NORTH_SIGN_ANCHOR } f
 import { describeBirth } from "./birth";
 import { formatDate, humanize } from "./format";
 import { computeLalKitabMonths } from "./lalKitabMonths";
+import { analyzeLalKitabTeva } from "./lalKitabTeva";
 import type { NumerologyReportData } from "./numerology";
 
 export type ReportExportKey =
@@ -460,6 +461,39 @@ function lalKitabBody(r: Json, tr: Translator): string {
   const natal = Object.fromEntries(Object.entries<number>(r.varshphal.natal_houses).map(([k, h]) => [k, h - 1]));
   const annual = Object.fromEntries(Object.entries<number>(r.varshphal.annual_houses).map(([k, h]) => [k, h - 1]));
   const months = computeLalKitabMonths(r.varshphal?.annual_houses);
+  const teva = analyzeLalKitabTeva(r.varshphal?.natal_houses, tr.lang);
+  const tevaHtml = `${h2(tr.t("lk_teva"))}${note(tr.t("lk_teva_note"))}
+    ${statsGrid([
+      { label: tr.t("lk_awakened_houses"), value: `${teva.awakenedHouses.length}/12` },
+      { label: tr.t("lk_sleeping_houses"), value: teva.sleepingHouses.join(", ") || "0" },
+      { label: tr.t("pakka"), value: `${teva.pakkaCount}/9` },
+      { label: tr.t("lk_sleeping_planets"), value: teva.sleepingPlanets.map(tr.T).join(", ") || "0" },
+    ])}
+    ${teva.flags.map((f) => `<div class="card"><strong>${esc(f.title)}</strong>${p(f.detail)}</div>`).join("")}
+    ${h3(tr.t("lk_teva_houses"))}
+    ${table(
+      ["#", tr.t("lk_fixed_sign"), tr.t("pakka"), tr.t("occupants"), tr.t("lk_drishti_from"), tr.t("lk_state"), tr.t("lk_awaken_tip")],
+      teva.houseRows.map((x) => [
+        `H${x.house}`,
+        tr.T(x.fixedSign),
+        x.pakkaLords.map(tr.T).join(", "),
+        x.occupants.map(tr.T).join(", ") || "—",
+        x.aspectedByHouses.map((n) => `H${n}`).join(", ") || "—",
+        tr.t(`lk_${x.state}`),
+        x.awakeningTip,
+      ]),
+    )}
+    ${h3(tr.t("lk_teva_planets"))}
+    ${table(
+      [tr.t("graha"), tr.t("house"), tr.t("dignity"), tr.t("lk_aspects_to"), tr.t("lk_state")],
+      teva.planetRows.map((x) => [
+        tr.T(x.planet),
+        `H${x.house}`,
+        tr.t(x.dignity === "neutral" ? "lk_status_neutral" : `lk_status_${x.dignity}`),
+        x.aspectsToHouses.map((n) => `H${n}`).join(", ") || "—",
+        x.isSleepingPlanet ? tr.t("lk_sleeping_planet") : tr.t("lk_awakened"),
+      ]),
+    )}`;
   const monthChartsHtml = months.length
     ? `${h3(tr.t("lk_12_months"))}<div class="charts">${months
         .map((m) => {
@@ -470,6 +504,7 @@ function lalKitabBody(r: Json, tr: Translator): string {
     : "";
   return `${note(tr.t("lk_note"))}
     <div class="charts">${northChartSvg(tr.t("lk_chart"), 0, natal, tr)}${northChartSvg(`${tr.t("lk_annual")} (${tr.t("age_running")} ${r.age})`, 0, annual, tr)}</div>
+    ${tevaHtml}
     ${monthChartsHtml}
     ${labelLine(tr.t("empty_houses"), (r.empty_houses ?? []).join(", "))}
     ${lkRowsHtml(r.planets, false, tr)}
