@@ -4,17 +4,21 @@
  */
 import type { Translator } from "@/i18n/translate";
 import type { Chart, Kundli, Lang, SimpleReport } from "@/types/api";
-import { labelsBySign, SIGNS } from "./chart";
+import { labelsBySign, SHODASHVARGA_CHARTS, SIGNS } from "./chart";
 import { labelPositions, NORTH_LINES, NORTH_PLANET_ANCHOR, NORTH_SIGN_ANCHOR } from "./chartGeometry";
 import { describeBirth } from "./birth";
 import { formatDate, humanize } from "./format";
+import type { BabyNamesReportData } from "./babyNames";
+import type { HealthIndexResult, IshtDevataResult } from "./ishtHealth";
 import { computeLalKitabMonths } from "./lalKitabMonths";
 import { analyzeLalKitabTeva } from "./lalKitabTeva";
 import type { NumerologyReportData } from "./numerology";
+import type { GeneralPredictionsData } from "./predictionsCalculators";
 
 export type ReportExportKey =
-  | "simple" | "daily" | "lifepred" | "yearpred" | "issues" | "wrong" | "full"
-  | "life" | "varsh" | "lk" | "nak" | "tirtha" | "bhrigu" | "kp" | "numerology";
+  | "simple" | "daily" | "transits" | "predictions" | "lifepred" | "yearpred" | "issues" | "wrong" | "full"
+  | "life" | "varsh" | "lk" | "nak" | "tirtha" | "bhrigu" | "kp" | "numerology" | "babynames"
+  | "ishtdevata" | "healthindex" | "calculators";
 
 type Json = any;
 
@@ -401,9 +405,14 @@ function fullBody(r: Json, tr: Translator): string {
   const c = r.chart, j = r.jaimini, av = r.ashtakavarga;
   const vmap = (D: string) => Object.fromEntries(Object.entries<Json>(c.vargas[D].planets).map(([k, s]) => [k, SIGNS.indexOf(s)]));
   const d1 = Object.fromEntries(Object.entries<Json>(c.planets).map(([k, v]) => [k, v.sign_index - 1]));
-  const chartsHtml = `<div class="charts">${(["D1", "D9", "D10"] as const)
+  const chartsHtml = `<div class="charts">${SHODASHVARGA_CHARTS
     .filter((D) => D === "D1" || c.vargas?.[D])
-    .map((D) => northChartSvg(D, D === "D1" ? c.lagna.sign_index - 1 : SIGNS.indexOf(c.vargas[D].lagna), D === "D1" ? d1 : vmap(D), tr))
+    .map((D) => {
+      const key = `varga_${D.toLowerCase()}`;
+      const name = tr.t(key);
+      const caption = name !== key ? `${D} · ${name}` : D;
+      return northChartSvg(caption, D === "D1" ? c.lagna.sign_index - 1 : SIGNS.indexOf(c.vargas[D].lagna), D === "D1" ? d1 : vmap(D), tr);
+    })
     .join("")}</div>`;
   const planetRows = Object.entries<Json>(c.planets).map(([k, v]) => [
     tr.T(k), tr.T(v.sign), v.degree_in_sign, `${tr.T(v.nakshatra.name)} (${v.nakshatra.pada})`, String(v.house), v.dignity === "n/a" ? "—" : tr.T(v.dignity),
@@ -848,9 +857,119 @@ function numerologyBody(data: Json, tr: Translator): string {
     ${h2(tr.t("num_fasts_remedies"))}${fastsRemediesCard}`;
 }
 
+function predictionsBody(data: Json, tr: Translator): string {
+  const r = data as GeneralPredictionsData;
+  return `${statsGrid([
+    { label: tr.t("lagna"), value: tr.T(r.lagnaSign) },
+    { label: tr.t("moon_sign"), value: tr.T(r.moonSign) },
+    { label: tr.t("nakshatra"), value: `${tr.T(r.nakshatra)} (${r.pada})` },
+    { label: tr.t("atmakaraka"), value: tr.T(r.atmakaraka) },
+  ])}
+  ${h2(tr.t("pred_lagna"))}<div class="card"><strong>${esc(tr.T(r.lagnaSign))} · ${esc(tr.t("lord"))}: ${esc(tr.T(r.lagnaLord))}</strong>${p(r.lagnaPrediction)}${labelLine(tr.t("pred_career"), r.careerOutlook)}</div>
+  ${h2(tr.t("pred_moon"))}<div class="card"><strong>${esc(tr.T(r.moonSign))} · ${esc(tr.T(r.nakshatra))}</strong>${p(r.moonPrediction)}</div>
+  ${h2(tr.t("pred_lord_dasha"))}<div class="card">${labelLine(tr.t("tab_sade"), r.sadeSatiLabel)}${p(r.lagnaLordPrediction)}${p(r.dashaOutlook)}${h3(tr.t("pred_strengths"))}${bullets(r.strengths)}${h3(tr.t("pred_cautions"))}${bullets(r.cautions)}</div>
+  ${h2(tr.t("pred_gem_guide"))}<div class="card">${labelLine(tr.t("pred_life_stone"), r.lifeStone.name)}${labelLine(tr.t("pred_sub_stone"), r.lifeStone.sub)}${labelLine(tr.t("pred_rudraksha"), r.lifeStone.rudraksha)}${labelLine(tr.t("pred_wearing"), `${r.lifeStone.metal} · ${r.lifeStone.finger} · ${r.lifeStone.day}`)}${labelLine(tr.t("num_mantra"), r.lifeStone.mantra)}</div>`;
+}
+
+function transitsBody(r: Json, tr: Translator): string {
+  const planets = Object.fromEntries(
+    ((r.transits ?? []) as Json[])
+      .map((x) => [x.planet, SIGNS.indexOf(x.sign)] as const)
+      .filter(([, i]) => i >= 0),
+  );
+  const moonIdx = Math.max(0, SIGNS.indexOf(r.chandrabala?.moon_sign ?? "Aries"));
+  const chartsHtml = `<div class="charts">${northChartSvg(tr.t("transit_rashi_chart"), 0, planets, tr)}${northChartSvg(tr.t("transit_moon_chart"), moonIdx, planets, tr)}</div>`;
+  return `${chartsHtml}${dailyBody(r, tr)}`;
+}
+
+function calculatorsBody(r: Json, tr: Translator): string {
+  const av = r.avakahada;
+  const g = r.gemstones;
+  const dl = r.dashaLookup;
+  const rc = r.rashiCompat;
+  return `${h2(tr.t("calc_avakahada"))}<div class="card">
+    ${labelLine(tr.t("calc_nama_akshara"), av.nameAlphabet)}
+    ${labelLine(tr.t("lord"), tr.T(av.rashiLord))}
+    ${labelLine(tr.t("calc_gana"), av.gana)}${labelLine(tr.t("calc_nadi"), av.nadi)}${labelLine(tr.t("calc_yoni"), av.yoni)}
+    ${labelLine(tr.t("calc_varna"), av.varna)}${labelLine(tr.t("calc_vashya"), av.vashya)}${labelLine(tr.t("calc_tatva"), av.tatva)}${labelLine(tr.t("calc_paya"), av.paya)}
+  </div>
+  ${h2(tr.t("calc_gem_title"))}<div class="card">
+    ${labelLine(tr.t("pred_life_stone"), `${g.lifeStone.stone} (${tr.T(g.lifeStone.planet)})`)}
+    ${labelLine(tr.t("calc_benefic_stone"), `${g.beneficStone.stone} (${tr.T(g.beneficStone.planet)})`)}
+    ${labelLine(tr.t("calc_fortune_stone"), `${g.fortuneStone.stone} (${tr.T(g.fortuneStone.planet)})`)}
+    ${labelLine(tr.t("pred_rudraksha"), g.lifeStone.rudraksha)}
+  </div>
+  ${h2(tr.t("calc_dasha_finder"))}<div class="card">
+    ${labelLine(tr.t("calc_target_date"), dl.targetDate)}
+    ${labelLine(tr.t("calc_dasha_active"), (dl.lords ?? []).map(tr.T).join(" / ") || "—")}
+  </div>
+  ${h2(tr.t("calc_rashi_match"))}<div class="card">
+    <strong>${esc(tr.T(rc.signA))} ↔ ${esc(tr.T(rc.signB))}</strong>
+    ${labelLine(tr.t("calc_bhakoot_spacing"), `${rc.spacing} · ${rc.verdict}`)}
+  </div>`;
+}
+
+function babyNamesBody(data: Json, tr: Translator): string {
+  const r = data as BabyNamesReportData;
+  return `${statsGrid([
+    { label: tr.t("baby_birth_pada"), value: `${tr.T(r.nakshatra)} (${r.pada})` },
+    { label: tr.t("baby_primary_syllable"), value: r.primarySyllable },
+    { label: tr.t("moon_sign"), value: tr.T(r.moonSign) },
+    { label: tr.t("num_mulank"), value: `${r.mulank} · ${r.bhagyank}` },
+  ])}
+  ${labelLine(tr.t("baby_all_padas"), r.allPadaSyllables.join(", "))}
+  ${table(
+    [tr.t("baby_primary_syllable"), tr.t("name"), tr.t("baby_meaning"), tr.t("baby_numerology")],
+    r.suggestions.map((n) => [
+      n.syllable,
+      `${tr.lang === "hi" ? n.nameHi : n.nameEn} (${tr.t(`baby_gender_${n.gender}`)})`,
+      tr.lang === "hi" ? n.meaningHi : n.meaningEn,
+      `${n.chaldeanSingle} (${n.chaldeanCompound}) · ${n.harmonyLabel}`,
+    ]),
+  )}`;
+}
+
+function ishtDevataBody(data: Json, tr: Translator): string {
+  const r = data as IshtDevataResult;
+  return `${statsGrid([
+    { label: tr.t("atmakaraka"), value: tr.T(r.atmakaraka) },
+    { label: tr.t("karakamsa_lagna"), value: tr.T(r.karakamsaSign) },
+    { label: tr.t("isht_12th_sign"), value: tr.T(r.twelfthSign) },
+    { label: tr.t("isht_governor"), value: tr.T(r.primaryPlanet) },
+  ])}
+  ${h2(tr.t("isht_title"))}<div class="card">
+    <div class="card-head"><strong>${esc(r.deity)}</strong>${tag(tr.T(r.primaryPlanet), "accent")}</div>
+    ${p(r.ruleBasis)}
+    ${labelLine(tr.t("isht_form"), r.avatar)}
+    ${labelLine(tr.t("num_mantra"), r.mantra)}
+    ${labelLine(tr.t("isht_stotra"), r.stotra)}
+    ${labelLine(tr.t("isht_day"), r.worshipDay)}
+    ${labelLine(tr.t("isht_offering"), r.offering)}
+    ${p(r.guidance)}
+  </div>
+  <div class="card"><strong>${esc(tr.t("isht_palan"))}: ${esc(tr.T(r.palanPlanet))}</strong>${p(r.palanDeity)}</div>
+  <div class="card"><strong>${esc(tr.t("isht_guru"))}: ${esc(tr.T(r.guruPlanet))}</strong>${p(r.guruDeity)}</div>`;
+}
+
+function healthIndexBody(data: Json, tr: Translator): string {
+  const r = data as HealthIndexResult;
+  return `${statsGrid([
+    { label: tr.t("health_vitality_score"), value: `${r.score}/100` },
+    { label: tr.t("rating"), value: r.grade },
+    { label: tr.t("health_prakriti"), value: r.prakriti },
+  ])}
+  ${p(r.summary)}
+  ${h2(tr.t("health_pillars"))}
+  ${r.pillars.map((pl) => `<div class="card"><div class="card-head"><strong>${esc(pl.label)}</strong>${tag(`${pl.score}/100`, pl.tone)}</div>${note(pl.detail)}</div>`).join("")}
+  ${h2(tr.t("health_watch_areas"))}${bullets(r.watchAreas)}
+  ${h2(tr.t("health_daily_habits"))}${bullets(r.dailyHabits)}${note(tr.t("health_disclaimer"))}`;
+}
+
 const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator) => string> = {
   simple: simpleBody,
   daily: dailyBody,
+  transits: transitsBody,
+  predictions: predictionsBody,
   lifepred: lifelongBody,
   yearpred: yearlyBody,
   issues: issuesBody,
@@ -864,6 +983,10 @@ const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator) => string
   bhrigu: bhriguBody,
   kp: kpBody,
   numerology: numerologyBody,
+  babynames: babyNamesBody,
+  ishtdevata: ishtDevataBody,
+  healthindex: healthIndexBody,
+  calculators: calculatorsBody,
 };
 
 /** Generates a complete HTML document for printing or PDF export of one report sub-tab. */

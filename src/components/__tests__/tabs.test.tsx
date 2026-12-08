@@ -68,6 +68,10 @@ describe("tabs render real engine responses", () => {
     expect(screen.getByTestId("chart-D1")).toBeTruthy();
     expect(screen.getByTestId("chart-Chandra")).toBeTruthy();
     expect(screen.getByTestId("chart-D9")).toBeTruthy();
+    expect(screen.getByText("Rashi chart")).toBeTruthy();
+    expect(screen.getByText("Navamsa chart")).toBeTruthy();
+    expect(screen.queryByText("D1 · Rashi chart")).toBeNull();
+    expect(screen.queryByText("D9 · Navamsa chart")).toBeNull();
     expect(screen.getByTestId("ashtakavarga-section")).toBeTruthy();
     expect(screen.getByTestId("prastharashtakvarga-section")).toBeTruthy();
     expect(screen.getByTestId("friendship-section")).toBeTruthy();
@@ -78,6 +82,10 @@ describe("tabs render real engine responses", () => {
     expect(screen.getByTestId("char-dasha-section")).toBeTruthy();
     expect(screen.getByTestId("western-section")).toBeTruthy();
     expect(screen.getByTestId("chalit-section")).toBeTruthy();
+    expect(screen.getByTestId("karakamsa-arudha-section")).toBeTruthy();
+    expect(screen.getByTestId("chart-karakamsa")).toBeTruthy();
+    expect(screen.getByTestId("chart-swamsa")).toBeTruthy();
+    expect(screen.getByTestId("chart-arudha")).toBeTruthy();
     expect(screen.getAllByText("Char Dasha").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Jaimini/)).toBeNull();
     expect(screen.getAllByText("Leo").length).toBeGreaterThan(0); // lagna sign in the fixture
@@ -97,6 +105,10 @@ describe("tabs render real engine responses", () => {
     expect(usePreferences.getState().chartStyle).toBe("south");
 
     await fireEvent.press(screen.getByTestId("chart-view-d9"));
+    expect(screen.getByText("Navamsa")).toBeTruthy();
+    expect(screen.queryByText("D9 · Navamsa")).toBeNull();
+    expect(screen.getByText("Navamsa chart")).toBeTruthy();
+    expect(screen.queryByText("D9 · Navamsa chart")).toBeNull();
     expect(screen.queryByTestId("chart-D1")).toBeNull();
     expect(screen.queryByTestId("chart-Chandra")).toBeNull();
     expect(screen.getByTestId("chart-D9")).toBeTruthy();
@@ -242,6 +254,24 @@ describe("tabs render real engine responses", () => {
     expect(screen.getByTestId("lal-kitab-section")).toBeTruthy();
     expect(screen.getByTestId("chart-lal-kitab")).toBeTruthy();
     expect(screen.getByText(/3, 7, 8, 9, 10, 11/)).toBeTruthy();
+  });
+
+  it("chart tab: Karakamsa, Swamsa & Arudha Chart option", async () => {
+    await renderWithProviders(<ChartTab chart={chart as unknown as Chart} now={now} />);
+    await fireEvent.press(screen.getByTestId("chart-view-karakamsa_arudha"));
+    expect(screen.queryByTestId("lal-kitab-section")).toBeNull();
+    expect(screen.getByTestId("karakamsa-arudha-section")).toBeTruthy();
+    expect(screen.getByTestId("chart-karakamsa")).toBeTruthy();
+    expect(screen.getByTestId("chart-swamsa")).toBeTruthy();
+    expect(screen.getByTestId("chart-arudha")).toBeTruthy();
+    expect(screen.getByTestId("karaka-table")).toBeTruthy();
+    expect(screen.getByTestId("arudha-table")).toBeTruthy();
+    expect(screen.getAllByText("Scorpio").length).toBeGreaterThan(0); // Karakamsa lagna
+    expect(screen.getAllByText("Aries").length).toBeGreaterThan(0); // AL
+
+    // Toggle Arudha Chart between Padas (Lagna) and Planets (AL)
+    await fireEvent.press(screen.getByTestId("arudha-chart-mode-al"));
+    expect(screen.getByTestId("chart-arudha")).toBeTruthy();
   });
 
   it("dasha tab: running periods are open and highlighted; rows toggle", async () => {

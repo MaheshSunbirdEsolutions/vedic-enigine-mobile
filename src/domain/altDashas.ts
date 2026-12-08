@@ -150,7 +150,7 @@ export function buildYoginiDasha(moonLongitude: number, birthIso: string, now: D
   };
 }
 
-function jaiminiDegreeInSign(planet: string, longitude: number): number {
+export function jaiminiDegreeInSign(planet: string, longitude: number): number {
   const deg = normDeg(longitude) % 30;
   return planet === "Rahu" || planet === "Ketu" ? 30 - deg : deg;
 }
@@ -174,7 +174,7 @@ function pickStrongerDualLord(chart: Chart, p1: string, p2: string): string {
   return jaiminiDegreeInSign(p1, a.longitude) >= jaiminiDegreeInSign(p2, b.longitude) ? p1 : p2;
 }
 
-function charSignLord(chart: Chart, signIdx: number): string {
+export function charSignLord(chart: Chart, signIdx: number): string {
   if (signIdx === 8) return pickStrongerDualLord(chart, "Mars", "Ketu");
   if (signIdx === 11) return pickStrongerDualLord(chart, "Saturn", "Rahu");
   return SIGN_PRIMARY_LORD[signIdx];

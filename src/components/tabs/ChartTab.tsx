@@ -17,6 +17,7 @@ import {
   computeFriendshipTable, FRIENDSHIP_PLANETS, relationTone, type FriendshipMode, type FriendshipRow,
 } from "@/domain/friendship";
 import { computeLalKitabChart, type LalKitabChartResult, type LalKitabPlanetRow } from "@/domain/lalKitabChart";
+import { computeJaiminiCharts, type ArudhaPadaRow, type JaiminiChartsResult, type KarakaRow } from "@/domain/jaiminiCharts";
 import { computeShadBhavBala, type BhavBalaRow, type ShadBalaRow, type ShadBhavBalaResult } from "@/domain/shadbala";
 import { computeWesternSystem, type WesternPlanetAspect, type WesternPoint } from "@/domain/western";
 import { dignityTone } from "@/domain/tone";
@@ -44,7 +45,8 @@ type ChartView =
   | "kp_aspects"
   | "friendship"
   | "shadbala"
-  | "lal_kitab";
+  | "lal_kitab"
+  | "karakamsa_arudha";
 
 export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso, now }: {
   chart: Chart;
@@ -69,6 +71,7 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
   const friendshipRows = useMemo(() => computeFriendshipTable(chart), [chart]);
   const shadBhav = useMemo(() => computeShadBhavBala(chart, birthIso), [chart, birthIso]);
   const lkChart = useMemo(() => computeLalKitabChart(chart), [chart]);
+  const jaiminiCharts = useMemo(() => computeJaiminiCharts(chart), [chart]);
   const effectiveBirth = birthIso ?? dasha?.mahadashas[0]?.start ?? "2000-01-01T00:00:00";
   const charDasha = useMemo(() => buildCharDasha(chart, effectiveBirth, now), [chart, effectiveBirth, now]);
   const western = useMemo(() => computeWesternSystem(chart), [chart]);
@@ -180,6 +183,7 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
   const showFriendship = view === "all" || view === "friendship";
   const showShadbala = view === "all" || view === "shadbala";
   const showLalKitab = view === "all" || view === "lal_kitab";
+  const showKarakamsaArudha = view === "all" || view === "karakamsa_arudha";
   const showBhavAspects = view === "all" || view === "bhav_aspects";
   const showShodashvarga = view === "all" || view === "shodashvarga";
   const showVimshottari = !!dasha && (view === "all" || view === "vimshottari");
@@ -342,10 +346,12 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
           { value: "western", label: t("chart_western") },
           { value: "chalit", label: t("chart_chalit") },
           { value: "lal_kitab", label: t("chart_lal_kitab") },
+          { value: "karakamsa_arudha", label: t("chart_karakamsa_arudha") },
           ...(hasKpSource ? [{ value: "kp_aspects" as const, label: t("kp_cusp_aspects") }] : []),
           ...(hasTransitSource ? [{ value: "transit" as const, label: t("chart_transit_today") }] : []),
         ]} />
       {showCharts && (() => {
+        const stripDivisionPrefix = (label: string) => label.replace(/^D\d+\s*[·.\-]\s*/i, "");
         const chartMap: Record<ChartKind, {
           title: string;
           lagna: number;
@@ -353,9 +359,9 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
           centreLabel: string;
           bySign: string[][];
         }> = {
-          D1: { title: t("d1"), lagna: d1.lagna, ascLabel: t("asc"), centreLabel: t("rashi"), bySign: d1Labels },
+          D1: { title: stripDivisionPrefix(t("d1")), lagna: d1.lagna, ascLabel: t("asc"), centreLabel: t("rashi"), bySign: d1Labels },
           Chandra: { title: t("chandra"), lagna: chandra.lagna, ascLabel: t("chandra_short"), centreLabel: t("chandra_short"), bySign: chandraLabels },
-          D9: { title: t("d9"), lagna: d9.lagna, ascLabel: t("asc"), centreLabel: t("rashi"), bySign: d9Labels },
+          D9: { title: stripDivisionPrefix(t("d9")), lagna: d9.lagna, ascLabel: t("asc"), centreLabel: t("rashi"), bySign: d9Labels },
         };
         const visible: ChartKind[] =
           view === "lagna_chandra" ? ["D1", "Chandra"] : view === "d9" ? ["D9"] : ["D1", "Chandra", "D9"];
@@ -382,6 +388,15 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
       {showFriendship && <ChartFriendshipSection rows={friendshipRows} />}
       {showShadbala && <ChartShadbalaSection res={shadBhav} />}
       {showLalKitab && <ChartLalKitabSection data={lkChart} style={style} bySign={lkLabels} signLabel={signShort} />}
+      {showKarakamsaArudha && (
+        <ChartKarakamsaArudhaSection
+          data={jaiminiCharts}
+          style={style}
+          retro={retro}
+          mark={mark}
+          signLabel={signShort}
+        />
+      )}
       {showPrasthara && (
         <View testID="prastharashtakvarga-section">
           <Section title={t("prastharashtakvarga")}>
@@ -806,5 +821,121 @@ const TransitTodayBody = memo(function TransitTodayBody({
       ))}
       <TransitsTable transits={report.transits} showLagnaAndBindus />
     </>
+  );
+});
+
+const ChartKarakamsaArudhaSection = memo(function ChartKarakamsaArudhaSection({
+  data,
+  style,
+  retro,
+  mark,
+  signLabel,
+}: {
+  data: JaiminiChartsResult;
+  style: "north" | "south";
+  retro: Record<string, boolean>;
+  mark: string;
+  signLabel: (sign: string) => string;
+}) {
+  const styles = useStyles();
+  const { t, T, abbr, lang } = useI18n();
+  const [arudhaMode, setArudhaMode] = useState<"padas" | "al">("padas");
+
+  const karakamsaBySign = useMemo(
+    () => labelsBySign(data.karakamsa.planets, abbr, retro, mark),
+    [data.karakamsa.planets, abbr, retro, mark],
+  );
+  const swamsaBySign = useMemo(
+    () => labelsBySign(data.swamsa.planets, abbr, {}, mark),
+    [data.swamsa.planets, abbr, mark],
+  );
+  const alPlanetBySign = useMemo(
+    () => labelsBySign(data.d1Planets, abbr, retro, mark),
+    [data.d1Planets, abbr, retro, mark],
+  );
+
+  const karakaCols = useMemo<Column<KarakaRow>[]>(() => [
+    { key: "c", label: t("karaka_role"), width: 64, render: (r) => <Text style={styles.b}>{r.code}</Text> },
+    { key: "n", label: t("meaning"), width: 120, render: (r) => lang === "hi" ? r.labelHi : r.labelEn },
+    { key: "g", label: t("graha"), width: 88, render: (r) => <Text style={styles.b}>{T(r.planet)}</Text> },
+    { key: "s", label: t("sign"), width: 98, render: (r) => T(r.d1Sign) },
+    { key: "d9", label: t("d9_sign"), width: 98, render: (r) => T(r.d9Sign) },
+    { key: "deg", label: t("degree"), width: 74, render: (r) => `${r.jaiminiDeg.toFixed(2)}°` },
+  ], [t, T, lang, styles.b]);
+
+  const arudhaCols = useMemo<Column<ArudhaPadaRow>[]>(() => [
+    { key: "p", label: t("pada_col"), width: 62, render: (r) => <Text style={styles.b}>{r.pada}</Text> },
+    { key: "s", label: t("sign"), width: 100, render: (r) => T(r.arudhaSign) },
+    { key: "l", label: t("lord"), width: 88, render: (r) => T(r.lord) },
+    { key: "hl", label: t("house_from_lagna"), width: 92, render: (r) => `H${r.houseFromLagna}` },
+    { key: "ha", label: t("house_from_al"), width: 82, render: (r) => `H${r.houseFromAL}` },
+  ], [t, T, styles.b]);
+
+  return (
+    <View testID="karakamsa-arudha-section">
+      <Section title={t("chart_karakamsa_arudha")}>
+        <StatRow>
+          <Stat label={t("atmakaraka")} value={T(data.atmakaraka.planet)} />
+          <Stat label={t("karakamsa_lagna")} value={T(data.karakamsaSign)} />
+          <Stat label={t("arudha_lagna")} value={T(data.alSign)} />
+          <Stat label={t("upapada_lagna")} value={T(data.ulSign)} />
+        </StatRow>
+
+        <Card title={t("karakamsa_chart")}>
+          <KundliChart
+            testID="chart-karakamsa"
+            variant={style}
+            lagna={data.karakamsa.lagna}
+            ascLabel={t("asc")}
+            centreLabel={t("karakamsa_short")}
+            signLabel={signLabel}
+            bySign={karakamsaBySign}
+          />
+        </Card>
+
+        <Card title={t("swamsa_chart")}>
+          <KundliChart
+            testID="chart-swamsa"
+            variant={style}
+            lagna={data.swamsa.lagna}
+            ascLabel={t("asc")}
+            centreLabel={t("swamsa_short")}
+            signLabel={signLabel}
+            bySign={swamsaBySign}
+          />
+        </Card>
+
+        <Card title={t("arudha_chart")}>
+          <SegmentedControl
+            testID="arudha-chart-mode"
+            value={arudhaMode}
+            onChange={setArudhaMode}
+            segments={[
+              { value: "padas", label: t("arudha_mode_padas") },
+              { value: "al", label: t("arudha_mode_al") },
+            ]}
+          />
+          <KundliChart
+            testID="chart-arudha"
+            variant={style}
+            lagna={arudhaMode === "padas" ? data.d1Lagna : data.alSignIndex}
+            ascLabel={arudhaMode === "padas" ? t("asc") : "AL"}
+            centreLabel={arudhaMode === "padas" ? t("arudha_short") : "AL"}
+            signLabel={signLabel}
+            bySign={arudhaMode === "padas" ? data.arudhaBySign : alPlanetBySign}
+          />
+        </Card>
+
+        <Text variant="heading" style={styles.subhead}>{t("karakas")}</Text>
+        <View testID="karaka-table">
+          <DataTable scroll columns={karakaCols} rows={data.karakas} rowKey={(r) => r.code} highlight={(r) => r.code === "AK"} />
+        </View>
+
+        <Text variant="heading" style={styles.subhead}>{t("arudhas")}</Text>
+        <View testID="arudha-table">
+          <DataTable scroll columns={arudhaCols} rows={data.arudhas} rowKey={(r) => r.pada} highlight={(r) => r.pada === "AL" || r.pada === "UL"} />
+        </View>
+      </Section>
+    </View>
   );
 });

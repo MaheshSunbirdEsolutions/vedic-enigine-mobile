@@ -10,10 +10,16 @@ import varshphal from "@/__fixtures__/reports/varshphal.json";
 import yearly from "@/__fixtures__/reports/yearly.json";
 import bhrigu from "@/__fixtures__/reports/bhrigu.json";
 import kp from "@/__fixtures__/reports/kp.json";
+import chart from "@/__fixtures__/chart.json";
+import dasha from "@/__fixtures__/dasha.json";
+import sade from "@/__fixtures__/sade.json";
 import simple from "@/__fixtures__/simple.json";
+import { computeBabyNamesReport } from "./babyNames";
+import { computeHealthIndex, computeIshtDevata } from "./ishtHealth";
 import { computeNumerologyReport } from "./numerology";
+import { computeGeneralPredictions, computeVedicCalculators } from "./predictionsCalculators";
 import { createTranslator } from "@/i18n/translate";
-import type { I18nBundle, Kundli } from "@/types/api";
+import type { Chart, Dasha, I18nBundle, Kundli, SadeSati } from "@/types/api";
 import { buildReportHtml, type ReportExportKey } from "./reportHtml";
 
 const kundli: Kundli = {
@@ -67,6 +73,22 @@ describe("buildReportHtml", () => {
     ["bhrigu", "Bhrigu Samhita", bhrigu, bhrigu.source],
     ["kp", "KP System", kp, "Placidus House Cusps"],
     ["numerology", "Numerology", computeNumerologyReport(kundli, "en"), "ॐ अं अंगारकाय नमः"],
+    ["babynames", "Baby Names Suggestion", computeBabyNamesReport(chart as unknown as Chart, kundli, "en"), "Tushar"],
+    ["ishtdevata", "Your Isht Devata", computeIshtDevata(chart as unknown as Chart, "en"), "Lakshmi"],
+    ["healthindex", "Health Index", computeHealthIndex(chart as unknown as Chart, kundli, sade as unknown as SadeSati, "en"), "/100"],
+    [
+      "predictions",
+      "Predictions",
+      computeGeneralPredictions(chart as unknown as Chart, dasha as unknown as Dasha, sade as unknown as SadeSati, "en"),
+      "Ruby (Manikya)",
+    ],
+    ["transits", "Daily Transits", dailySample, "<svg"],
+    [
+      "calculators",
+      "Calculators",
+      computeVedicCalculators(chart as unknown as Chart, dasha as unknown as Dasha, kundli, "en"),
+      "Tu",
+    ],
   ];
 
   it.each(cases)("builds unique printable HTML for %s", (key, title, data, marker) => {
@@ -83,6 +105,9 @@ describe("buildReportHtml", () => {
     expect(wrongHtml).not.toEqual(fullHtml);
     expect(wrongHtml).not.toContain("<svg");
     expect(fullHtml).toContain("<svg");
+    expect(fullHtml).not.toContain("D6 · Shashthamsha");
+    expect(fullHtml).toContain("D16 · Shodashamsha");
+    expect(fullHtml).toContain("D60 · Shashtiamsha");
   });
 
   it("uses localized Bhrigu reading text in HTML export based on language", () => {
