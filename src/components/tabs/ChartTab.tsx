@@ -1,15 +1,17 @@
 import { memo, useCallback, useMemo, useState } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { AstroSketchWheel } from "@/components/kundli/AstroSketchWheel";
 import { KundliChart } from "@/components/kundli/KundliChart";
-import { WesternWheel } from "@/components/kundli/WesternWheel";
+import { SarvatobhadraView } from "@/components/kundli/SarvatobhadraView";
+import { WesternWheel, type WesternWheelAspect } from "@/components/kundli/WesternWheel";
 import { TransitsTable } from "@/components/horoscope/parts";
 import type { Json } from "@/components/reports/parts";
 import { DashaTreeView } from "@/components/tabs/DashaTab";
 import { KpAspectsSection } from "@/components/tabs/KpTab";
-import { Card, Chip, DataTable, QueryView, SegmentedControl, Section, SkeletonCards, Stat, StatRow, Text, type Column } from "@/components/ui";
+import { Card, Chip, DataTable, EmptyState, QueryView, SegmentedControl, Section, SkeletonCards, Stat, StatRow, Text, type Column } from "@/components/ui";
 import { todayIn } from "@/domain/birth";
-import { labelsBySign, placementsFor, retrogrades, SHODASHVARGA_CHARTS, signIndex } from "@/domain/chart";
-import { buildCharDasha } from "@/domain/altDashas";
+import { labelsBySign, placementsFor, retrogrades, SHODASHVARGA_CHARTS, signIndex, SIGNS } from "@/domain/chart";
+import { buildCharDasha, buildYoginiDasha } from "@/domain/altDashas";
 import { BAV_PLANETS, computeAshtakavarga, type BavPlanet, type PrastharaRow } from "@/domain/ashtakavarga";
 import { computeBhavMadhyaAspects, type BhavMadhyaAspectRow } from "@/domain/bhavMadhyaAspects";
 import { computeChalit, type ChalitBhavRow } from "@/domain/chalit";
@@ -21,11 +23,11 @@ import { computeJaiminiCharts, type ArudhaPadaRow, type JaiminiChartsResult, typ
 import { computeShadBhavBala, type BhavBalaRow, type ShadBalaRow, type ShadBhavBalaResult } from "@/domain/shadbala";
 import { computeWesternSystem, type WesternPlanetAspect, type WesternPoint } from "@/domain/western";
 import { dignityTone } from "@/domain/tone";
-import { useDailyReport, useKpReport } from "@/hooks/useAstro";
+import { useChartDetails, useDailyReport, useKpReport } from "@/hooks/useAstro";
 import { useI18n } from "@/i18n/I18nProvider";
-import { usePreferences } from "@/state/preferences";
+import { usePreferences, type ChartStyle } from "@/state/preferences";
 import { makeStyles, spacing, useTheme } from "@/theme";
-import type { Birth, Chart, DailyReport, Dasha, HouseRow, PlanetPos } from "@/types/api";
+import type { Birth, Chart, ChartDetailsResponse, DailyReport, Dasha, HouseRow, Kundli, PlanetPos, SarvatobhadraReport } from "@/types/api";
 
 type PlanetRow = { name: string; p: PlanetPos; retro: boolean };
 type ChartKind = "D1" | "Chandra" | "D9";
@@ -33,12 +35,16 @@ type ChartView =
   | "all"
   | "lagna_chandra"
   | "d9"
+  | "astro_sketch"
   | "prastharashtakvarga"
   | "bhav_aspects"
   | "shodashvarga"
   | "vimshottari"
   | "char"
+  | "yogini"
   | "western"
+  | "upagraha"
+  | "sarvatobhadra"
   | "transit"
   | "chalit"
   | "ashtakavarga"
@@ -48,12 +54,16 @@ type ChartView =
   | "lal_kitab"
   | "karakamsa_arudha";
 
-export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso, now }: {
+export function ChartTab({
+  chart, kundli, dasha, dailyReport, kpReport, chartDetails, sarvatobhadraReport, birthIso, now,
+}: {
   chart: Chart;
-  kundli?: Birth;
+  kundli?: Kundli;
   dasha?: Dasha;
   dailyReport?: DailyReport;
   kpReport?: Json;
+  chartDetails?: ChartDetailsResponse;
+  sarvatobhadraReport?: SarvatobhadraReport;
   birthIso?: string;
   now?: Date;
 }) {
@@ -64,6 +74,20 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
   const setStyle = usePreferences((s) => s.setChartStyle);
   const [view, setView] = useState<ChartView>("all");
   const [avPlanet, setAvPlanet] = useState<BavPlanet>("Sun");
+  const needsDetails =
+    !chartDetails &&
+    !!kundli &&
+    (view === "western" ||
+      view === "upagraha" ||
+      view === "transit" ||
+      view === "char" ||
+      view === "yogini" ||
+      view === "lal_kitab" ||
+      view === "kp_aspects" ||
+      view === "shadbala" ||
+      view === "astro_sketch");
+  const detailsQuery = useChartDetails(kundli ?? null, lang, needsDetails);
+  const details = chartDetails ?? detailsQuery.data;
   const retro = useMemo(() => retrogrades(chart), [chart]);
   const ashtak = useMemo(() => computeAshtakavarga(chart), [chart]);
   const bhavAspects = useMemo(() => computeBhavMadhyaAspects(chart), [chart]);
@@ -72,8 +96,17 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
   const shadBhav = useMemo(() => computeShadBhavBala(chart, birthIso), [chart, birthIso]);
   const lkChart = useMemo(() => computeLalKitabChart(chart), [chart]);
   const jaiminiCharts = useMemo(() => computeJaiminiCharts(chart), [chart]);
-  const effectiveBirth = birthIso ?? dasha?.mahadashas[0]?.start ?? "2000-01-01T00:00:00";
-  const charDasha = useMemo(() => buildCharDasha(chart, effectiveBirth, now), [chart, effectiveBirth, now]);
+  const effectiveBirth = birthIso ?? kundli?.datetime_local ?? dasha?.mahadashas[0]?.start ?? "2000-01-01T00:00:00";
+  const charDasha = useMemo(() => {
+    const apiChara = details?.chara as { mahadashas?: Dasha["mahadashas"]; birth_dasha?: Dasha["birth_dasha"]; current?: string[] } | undefined;
+    if (apiChara?.mahadashas?.length) return apiChara as Dasha;
+    return buildCharDasha(chart, effectiveBirth, now);
+  }, [details?.chara, chart, effectiveBirth, now]);
+  const yoginiDasha = useMemo(() => {
+    const apiYogini = details?.yogini as { mahadashas?: Dasha["mahadashas"]; birth_dasha?: Dasha["birth_dasha"]; current?: string[] } | undefined;
+    if (apiYogini?.mahadashas?.length) return apiYogini as Dasha;
+    return buildYoginiDasha(chart.planets.Moon?.longitude ?? 0, effectiveBirth, now);
+  }, [details?.yogini, chart.planets.Moon?.longitude, effectiveBirth, now]);
   const western = useMemo(() => computeWesternSystem(chart), [chart]);
   const hasTransitSource = Boolean(dailyReport || kundli);
   const showTransit = hasTransitSource && (view === "all" || view === "transit");
@@ -128,7 +161,16 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
       ),
     },
     { key: "n", label: t("nakshatra"), width: 150, render: (r) => `${T(r.p.nakshatra.name)} (${r.p.nakshatra.pada})` },
-    { key: "h", label: t("house"), width: 64, render: (r) => String(r.p.house) },
+    {
+      key: "h",
+      label: t("house"),
+      width: 96,
+      render: (r) => {
+        const ch = r.p.chalit_house;
+        const shifted = typeof ch === "number" && ch !== r.p.house;
+        return shifted ? `${r.p.house} (${t("chalit_short")}: ${ch})` : String(r.p.house);
+      },
+    },
     { key: "d", label: t("dignity"), width: 124, render: (r) => r.p.dignity === "n/a" ? "—" : <Chip tone={dignityTone(r.p.dignity)} label={T(r.p.dignity)} /> },
   ], [t, T, styles.b, styles.cellText, mark]);
 
@@ -188,6 +230,10 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
   const showShodashvarga = view === "all" || view === "shodashvarga";
   const showVimshottari = !!dasha && (view === "all" || view === "vimshottari");
   const showChar = view === "all" || view === "char";
+  const showYogini = view === "yogini" || (view === "all" && Boolean(details?.yogini));
+  const showAstroSketch = view === "astro_sketch" || (view === "all" && Boolean(details));
+  const showUpagraha = view === "upagraha" || (view === "all" && Boolean(details?.upagraha));
+  const showSarvatobhadra = view === "sarvatobhadra";
   const showWestern = view === "all" || view === "western";
   const showChalit = view === "all" || view === "chalit";
   const showCharts = view === "all" || view === "lagna_chandra" || view === "d9";
@@ -329,12 +375,17 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
         </Stat>
       </StatRow>
       <SegmentedControl testID="chart-style" value={style} onChange={setStyle}
-        segments={[{ value: "north", label: t("north") }, { value: "south", label: t("south") }]} />
+        segments={[
+          { value: "north", label: t("north") },
+          { value: "south", label: t("south") },
+          { value: "east", label: t("east") },
+        ]} />
       <SegmentedControl testID="chart-view" value={view} onChange={setView} scroll
         segments={[
           { value: "all", label: t("chart_all") },
           { value: "lagna_chandra", label: t("chart_lagna_chandra") },
           { value: "d9", label: t("chart_d9") },
+          { value: "astro_sketch", label: t("chart_astro_sketch") },
           { value: "ashtakavarga", label: t("chart_ashtakavarga") },
           { value: "prastharashtakvarga", label: t("chart_prasthara") },
           { value: "friendship", label: t("chart_friendship") },
@@ -343,7 +394,10 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
           { value: "shodashvarga", label: t("chart_shodashvarga") },
           ...(dasha ? [{ value: "vimshottari" as const, label: t("chart_vimshottari") }] : []),
           { value: "char", label: t("dasha_char") },
+          { value: "yogini", label: t("dasha_yogini") },
           { value: "western", label: t("chart_western") },
+          { value: "upagraha", label: t("chart_upagraha") },
+          { value: "sarvatobhadra", label: t("chart_sarvatobhadra") },
           { value: "chalit", label: t("chart_chalit") },
           { value: "lal_kitab", label: t("chart_lal_kitab") },
           { value: "karakamsa_arudha", label: t("chart_karakamsa_arudha") },
@@ -447,45 +501,93 @@ export function ChartTab({ chart, kundli, dasha, dailyReport, kpReport, birthIso
           </Section>
         </View>
       )}
-      {showWestern && (
-        <View testID="western-section">
-          <Section title={t("chart_western")}>
-            <StatRow>
-              <Stat label={t("western_rising")} value={`${T(western.ascendant.sign)} ${western.ascendant.degreeInSign}`} />
-              <Stat label={T("Sun")} value={`${T(western.sun.sign)} ${western.sun.degreeInSign}`} />
-              <Stat label={T("Moon")} value={`${T(western.moon.sign)} ${western.moon.degreeInSign}`} />
-            </StatRow>
-            <Card title={t("western_wheel")}>
-              <WesternWheel
-                testID="western-wheel"
-                ascLongitude={western.ascendant.longitude}
-                planets={western.planets}
-                ascLabel={t("asc")}
-                centreLabel={t("western_tropical")}
-                abbr={abbr}
-                signLabel={signShort}
-                retroMark={mark}
-              />
-            </Card>
-            <View style={styles.chips}>
-              {(["Fire", "Earth", "Air", "Water"] as const).map((el) => (
-                <Chip key={el} tone="neutral" label={`${t(`elem_${el}`)}: ${western.elements[el]}`} />
-              ))}
-              {(["Cardinal", "Fixed", "Mutable"] as const).map((md) => (
-                <Chip key={md} tone="accent" label={`${t(`mod_${md}`)}: ${western.modalities[md]}`} />
-              ))}
-            </View>
-            <DataTable scroll columns={westernPlanetCols} rows={western.planets} rowKey={(r) => r.name} />
-            {western.aspects.length > 0 && (
-              <>
-                <Text variant="heading" style={styles.subhead}>{t("western_aspects")}</Text>
-                <DataTable scroll columns={westernAspectCols} rows={western.aspects}
-                  rowKey={(r) => `${r.planetA}-${r.planetB}`} />
-              </>
-            )}
+      {showYogini && (
+        <View testID="yogini-dasha-section">
+          <Section title={t("dasha_yogini")}>
+            <DashaTreeView dasha={yoginiDasha} now={now} testIDPrefix="yogini-dasha" />
           </Section>
         </View>
       )}
+      {showAstroSketch && (
+        <ChartAstroSketchSection
+          chart={chart}
+          shadBhav={shadBhav}
+          savRow={ashtak.sav}
+          western={western}
+          style={style}
+          d1={{ lagna: d1.lagna, bySign: d1Labels }}
+          d9={{ lagna: d9.lagna, bySign: d9Labels }}
+          abbr={abbr}
+          signShort={signShort}
+        />
+      )}
+      {showUpagraha && (
+        <ChartUpagrahaSection
+          upagraha={details?.upagraha}
+          d1={d1}
+          d1BySign={d1Labels}
+          style={style}
+          signLabel={signShort}
+          loading={detailsQuery.isLoading}
+        />
+      )}
+      {showSarvatobhadra && (
+        <SarvatobhadraView kundli={kundli} report={sarvatobhadraReport} />
+      )}
+      {showWestern && (() => {
+        const apiW = details?.western as {
+          cusps?: number[];
+          angles?: Record<string, { longitude?: number; sign?: string; degree_in_sign?: string }>;
+          aspects?: WesternWheelAspect[];
+          hemispheres?: Record<string, number>;
+        } | undefined;
+        const wheelAspects: WesternWheelAspect[] = apiW?.aspects?.length ? apiW.aspects : western.aspects;
+        return (
+          <View testID="western-section">
+            <Section title={t("chart_western")}>
+              <StatRow>
+                <Stat label={t("western_rising")} value={`${T(western.ascendant.sign)} ${western.ascendant.degreeInSign}`} />
+                <Stat label={T("Sun")} value={`${T(western.sun.sign)} ${western.sun.degreeInSign}`} />
+                <Stat label={T("Moon")} value={`${T(western.moon.sign)} ${western.moon.degreeInSign}`} />
+                {apiW?.angles?.MC?.sign && (
+                  <Stat label="MC" value={`${T(apiW.angles.MC.sign)} ${apiW.angles.MC.degree_in_sign ?? ""}`} />
+                )}
+              </StatRow>
+              <Card title={t("western_wheel")}>
+                <WesternWheel
+                  testID="western-wheel"
+                  ascLongitude={apiW?.angles?.ASC?.longitude ?? western.ascendant.longitude}
+                  planets={western.planets}
+                  cusps={apiW?.cusps}
+                  angles={apiW?.angles}
+                  aspects={wheelAspects}
+                  ascLabel={t("asc")}
+                  centreLabel={t("western_tropical")}
+                  abbr={abbr}
+                  signLabel={(i) => signShort(SIGNS[i])}
+                  retroMark={mark}
+                />
+              </Card>
+              <View style={styles.chips}>
+                {(["Fire", "Earth", "Air", "Water"] as const).map((el) => (
+                  <Chip key={el} tone="neutral" label={`${t(`elem_${el}`)}: ${western.elements[el]}`} />
+                ))}
+                {(["Cardinal", "Fixed", "Mutable"] as const).map((md) => (
+                  <Chip key={md} tone="accent" label={`${t(`mod_${md}`)}: ${western.modalities[md]}`} />
+                ))}
+              </View>
+              <DataTable scroll columns={westernPlanetCols} rows={western.planets} rowKey={(r) => r.name} />
+              {western.aspects.length > 0 && (
+                <>
+                  <Text variant="heading" style={styles.subhead}>{t("western_aspects")}</Text>
+                  <DataTable scroll columns={westernAspectCols} rows={western.aspects}
+                    rowKey={(r) => `${r.planetA}-${r.planetB}`} />
+                </>
+              )}
+            </Section>
+          </View>
+        );
+      })()}
       {showTransit && (
         <ChartTransitSection
           kundli={kundli}
@@ -542,7 +644,201 @@ const useStyles = makeStyles((t) => ({
   muted: { fontSize: 14, color: t.colors.muted },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginVertical: spacing.xs },
   subhead: { marginTop: spacing.md, marginBottom: spacing.xs },
+  barRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
+  barLbl: { width: 84, fontSize: 12.5, fontFamily: t.fonts.medium, color: t.colors.ink },
+  barTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: t.colors.fill, overflow: "hidden" },
+  barFill: { height: "100%", borderRadius: 5 },
+  barVal: { width: 46, textAlign: "right", fontSize: 12, fontFamily: t.fonts.semibold, color: t.colors.ink },
 }));
+
+const ChartAstroSketchSection = memo(function ChartAstroSketchSection({
+  chart, shadBhav, savRow, western, style, d1, d9, abbr, signShort,
+}: {
+  chart: Chart;
+  shadBhav: ShadBhavBalaResult;
+  savRow: number[];
+  western: ReturnType<typeof computeWesternSystem>;
+  style: ChartStyle;
+  d1: { lagna: number; bySign: string[][] };
+  d9: { lagna: number; bySign: string[][] };
+  abbr: (n: string) => string;
+  signShort: (s: string) => string;
+}) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const { t, T } = useI18n();
+  const c = theme.colors;
+  const maxRupas = Math.max(8, ...shadBhav.planets.map((p) => p.totalRupas));
+  const maxSav = Math.max(40, ...savRow);
+
+  return (
+    <View testID="astro-sketch-section">
+      <Section title={t("chart_astro_sketch")}>
+        <Card title="360° Sidereal Mandala">
+          <AstroSketchWheel
+            testID="astro-sketch-wheel"
+            chart={chart}
+            abbr={abbr}
+            signLabel={(idx) => signShort(SIGNS[idx])}
+            tSign={T}
+          />
+        </Card>
+        <Card title={`${t("rashi")} & ${t("navamsa")}`}>
+          <KundliChart testID="sketch-d1" variant={style} lagna={d1.lagna} ascLabel={t("asc")} centreLabel={t("rashi")} signLabel={signShort} bySign={d1.bySign} />
+          <View style={StyleSheet.create({ gap: { height: 10 } }).gap} />
+          <KundliChart testID="sketch-d9" variant={style} lagna={d9.lagna} ascLabel={t("asc")} centreLabel={t("navamsa")} signLabel={signShort} bySign={d9.bySign} />
+        </Card>
+        <Card title={t("western_elements")}>
+          {(["Fire", "Earth", "Air", "Water"] as const).map((el) => (
+            <View key={el} style={styles.barRow}>
+              <Text style={styles.barLbl}>{t(`elem_${el}`)}</Text>
+              <View style={styles.barTrack}>
+                <View style={[styles.barFill, { width: `${Math.min(100, (western.elements[el] / 9) * 100)}%`, backgroundColor: c.accent }]} />
+              </View>
+              <Text style={styles.barVal}>{String(western.elements[el])}</Text>
+            </View>
+          ))}
+        </Card>
+        <Card title={t("bala_shadbala")}>
+          {shadBhav.planets.map((p) => (
+            <View key={p.planet} style={styles.barRow}>
+              <Text style={styles.barLbl}>{T(p.planet)}</Text>
+              <View style={styles.barTrack}>
+                <View
+                  style={[
+                    styles.barFill,
+                    {
+                      width: `${Math.min(100, (p.totalRupas / maxRupas) * 100)}%`,
+                      backgroundColor: p.strong ? c.good : c.bad,
+                    },
+                  ]}
+                />
+              </View>
+              <Text style={styles.barVal}>{p.totalRupas.toFixed(1)}</Text>
+            </View>
+          ))}
+        </Card>
+        <Card title={t("av_sav")}>
+          {savRow.map((val, idx) => {
+            const signIdx = ((d1.lagna + idx) % 12);
+            return (
+              <View key={idx} style={styles.barRow}>
+                <Text style={styles.barLbl}>{`H${idx + 1} ${signShort(SIGNS[signIdx])}`}</Text>
+                <View style={styles.barTrack}>
+                  <View
+                    style={[
+                      styles.barFill,
+                      {
+                        width: `${Math.min(100, (val / maxSav) * 100)}%`,
+                        backgroundColor: val >= 28 ? c.good : val >= 24 ? c.mixed : c.bad,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={styles.barVal}>{String(val)}</Text>
+              </View>
+            );
+          })}
+        </Card>
+      </Section>
+    </View>
+  );
+});
+
+const ChartUpagrahaSection = memo(function ChartUpagrahaSection({
+  upagraha, d1, d1BySign, style, signLabel, loading,
+}: {
+  upagraha?: Record<string, unknown>;
+  d1: { lagna: number; planets: Record<string, number> };
+  d1BySign: string[][];
+  style: ChartStyle;
+  signLabel: (s: string) => string;
+  loading: boolean;
+}) {
+  const styles = useStyles();
+  const { t, T, abbr } = useI18n();
+  const rows = useMemo(
+    () =>
+      ((upagraha?.upagrahas ?? upagraha?.planets ?? []) as {
+        name: string;
+        category?: string;
+        sign: string;
+        sign_index?: number;
+        house?: number;
+        degree_in_sign?: string;
+        nakshatra?: string | { name: string };
+        conjunctions?: string[];
+      }[]),
+    [upagraha],
+  );
+
+  const upagrahaBySign = useMemo(() => {
+    const out: string[][] = Array.from({ length: 12 }, () => []);
+    for (const r of rows) {
+      const idx = typeof r.sign_index === "number" ? (r.sign_index - 1 + 12) % 12 : signIndex(r.sign);
+      if (idx >= 0 && idx < 12) out[idx].push(r.name.slice(0, 3));
+    }
+    return out;
+  }, [rows]);
+
+  const combinedBySign = useMemo(
+    () => Array.from({ length: 12 }, (_, i) => [...d1BySign[i], ...upagrahaBySign[i]]),
+    [d1BySign, upagrahaBySign],
+  );
+
+  if (loading && rows.length === 0) {
+    return (
+      <View testID="upagraha-section">
+        <Section title={t("chart_upagraha")}><SkeletonCards count={2} /></Section>
+      </View>
+    );
+  }
+  if (rows.length === 0) {
+    return (
+      <View testID="upagraha-section">
+        <Section title={t("chart_upagraha")}>
+          <EmptyState message={t("no_data") || "Satellite chart (Upagrahas) requires live engine /chart/details."} />
+        </Section>
+      </View>
+    );
+  }
+
+  const cols: Column<(typeof rows)[number]>[] = [
+    { key: "n", label: t("graha"), width: 100, render: (r) => <Text style={styles.b}>{r.name}</Text> },
+    { key: "c", label: t("category") || "Type", width: 92, render: (r) => r.category ?? "—" },
+    {
+      key: "s",
+      label: t("sign"),
+      width: 112,
+      render: (r) => (
+        <View>
+          <Text style={styles.cellText}>{T(r.sign)}</Text>
+          {r.degree_in_sign ? <Text variant="small">{r.degree_in_sign}</Text> : null}
+        </View>
+      ),
+    },
+    { key: "h", label: t("house"), width: 58, render: (r) => String(r.house ?? "—") },
+    {
+      key: "conj",
+      label: t("conjunctions") || "Conjunctions",
+      width: 120,
+      render: (r) => (r.conjunctions ?? []).map(abbr).join(", ") || "—",
+    },
+  ];
+
+  return (
+    <View testID="upagraha-section">
+      <Section title={t("chart_upagraha")}>
+        <Card title={t("chart_upagraha")}>
+          <KundliChart testID="chart-upagraha-only" variant={style} lagna={d1.lagna} ascLabel={t("asc")} centreLabel="Upa" signLabel={signLabel} bySign={upagrahaBySign} />
+          <View style={{ height: 10 }} />
+          <KundliChart testID="chart-upagraha-overlay" variant={style} lagna={d1.lagna} ascLabel={t("asc")} centreLabel="D1+U" signLabel={signLabel} bySign={combinedBySign} />
+        </Card>
+        <DataTable scroll columns={cols} rows={rows} rowKey={(r) => r.name} />
+      </Section>
+    </View>
+  );
+});
 
 const ChartLalKitabSection = memo(function ChartLalKitabSection({
   data,
@@ -551,7 +847,7 @@ const ChartLalKitabSection = memo(function ChartLalKitabSection({
   signLabel,
 }: {
   data: LalKitabChartResult;
-  style: "north" | "south";
+  style: ChartStyle;
   bySign: string[][];
   signLabel: (sign: string) => string;
 }) {
@@ -753,7 +1049,7 @@ const ChartTransitSection = memo(function ChartTransitSection({
   dailyReport?: DailyReport;
   lagna: number;
   moonLagna: number;
-  style: "north" | "south";
+  style: ChartStyle;
   signLabel: (sign: string) => string;
 }) {
   const { t, lang } = useI18n();
@@ -784,7 +1080,7 @@ const TransitTodayBody = memo(function TransitTodayBody({
   report: DailyReport;
   lagna: number;
   moonLagna: number;
-  style: "north" | "south";
+  style: ChartStyle;
   signLabel: (sign: string) => string;
 }) {
   const { t, T, abbr } = useI18n();
@@ -832,7 +1128,7 @@ const ChartKarakamsaArudhaSection = memo(function ChartKarakamsaArudhaSection({
   signLabel,
 }: {
   data: JaiminiChartsResult;
-  style: "north" | "south";
+  style: ChartStyle;
   retro: Record<string, boolean>;
   mark: string;
   signLabel: (sign: string) => string;

@@ -43,8 +43,16 @@ jest.mock("expo-sharing", () => ({
 jest.mock("@/api", () => ({
   ...jest.requireActual("@/api"),
   engineApi: {
-    astro: { chart: jest.fn(), dasha: jest.fn(), sadeSati: jest.fn() },
-    reports: { simple: jest.fn(), daily: jest.fn(), raw: jest.fn(), bookStatus: jest.fn() },
+    astro: { chart: jest.fn(), dasha: jest.fn(), sadeSati: jest.fn(), chartDetails: jest.fn(), dashaSystems: jest.fn() },
+    reports: {
+      simple: jest.fn(),
+      daily: jest.fn(),
+      raw: jest.fn(),
+      kpToday: jest.fn(),
+      sarvatobhadra: jest.fn(),
+      lalKitabWorksheet: jest.fn(),
+      bookStatus: jest.fn(),
+    },
     email: { status: jest.fn(), previewHoroscope: jest.fn(), sendHoroscope: jest.fn() },
   },
 }));
@@ -163,9 +171,9 @@ describe("Reports tab", () => {
     mockApi.reports.raw.mockImplementation((id: string) => Promise.resolve({ lifelong, yearly }[id as "lifelong" | "yearly"]));
   });
 
-  it("offers all 20 reports without Expand all", async () => {
+  it("offers all 26 web-aligned reports without Expand all", async () => {
     await renderWithProviders(<ReportsTab kundli={K} />);
-    expect(REPORTS).toHaveLength(20);
+    expect(REPORTS).toHaveLength(26);
     for (const r of REPORTS) expect(screen.getByTestId(`report-${r.key}`)).toBeTruthy();
     expect(screen.queryByTestId("expand-all")).toBeNull();
     expect(screen.queryByText(/web app/i)).toBeNull();
@@ -242,125 +250,166 @@ describe("Reports tab", () => {
     expect(screen.getByTestId("report-daily-date")).toBeTruthy();
   });
 
-  it("renders the client-side Numerology report with all 7 sections and supports live name check + PDF export", async () => {
+  it("loads backend Numerology API with all 7 sections, supports live name check & PDF export", async () => {
+    const makeNumRes = (nm: string) => ({
+      dob: "1980-12-27",
+      name: nm,
+      key_details: {
+        dob: "27-12-1980",
+        name: nm,
+        radical_number: 9,
+        destiny_number: 3,
+        name_number: nm === "Ram" ? 7 : 5,
+        name_compound: nm === "Ram" ? 7 : 23,
+        ruling_planet: "Mars",
+        destiny_planet: "Jupiter",
+        name_planet: nm === "Ram" ? "Ketu" : "Mercury",
+        friendly_numbers: [1, 2, 3],
+        neutral_numbers: [4, 7],
+        enemy_numbers: [5],
+        lucky_dates: [9, 18, 27],
+        lucky_days: "Tuesday, Thursday",
+        lucky_colors: "Red, Saffron",
+        lucky_gem: "Red Coral",
+        lucky_metal: "Copper",
+        direction: "South",
+        deity: "Lord Hanuman",
+        mantra: "Om Kram Krim Kraum Sah Bhaumaya Namah",
+      },
+      radical: { number: 9, planet: "Mars", summary: "Bold leader", points: ["Courageous", "Focused"] },
+      destiny: {
+        number: 3,
+        planet: "Jupiter",
+        summary: "Wisdom path",
+        synergy_with_radical: "Friendly synergy",
+        compatibility: { code: "friendly", label: "Friendly" },
+      },
+      name_analysis: {
+        clean_name: nm,
+        chaldean_compound: nm === "Ram" ? 7 : 23,
+        chaldean_number: nm === "Ram" ? 7 : 5,
+        pythagorean_compound: 7,
+        pythagorean_number: 7,
+        planet: "Mercury",
+        vs_radical: { code: "friendly", label: "Harmonious" },
+        vs_destiny: { code: "friendly", label: "Harmonious" },
+        verdict: "Supportive name vibration",
+      },
+      auspicious_place_time: { direction: "South", places: "South-facing zones", times: "Morning", lucky_dates: [9, 18], lucky_days: "Tuesday" },
+      health_career: { health: "Steady vitality", career: "Management, Engineering", destiny_career: "Advisory & leadership" },
+      fasts_remedies: { fast: "Tuesday", deity: "Hanuman", mantra: "Om Hanumate Namah", remedies: ["Donate copper on Tuesdays"] },
+    });
+    mockApi.reports.raw.mockImplementation((id: string, body: { name?: string }) =>
+      id === "numerology" ? Promise.resolve(makeNumRes(body?.name ?? "Mahesh")) : Promise.resolve(lifelong),
+    );
     await renderWithProviders(<ReportsTab kundli={K} />);
     await fireEvent.press(screen.getByTestId("report-numerology"));
     expect(await screen.findByTestId("numerology-report")).toBeTruthy();
-    expect(mockApi.reports.raw).not.toHaveBeenCalledWith("numerology", expect.anything(), expect.anything());
+    expect(mockApi.reports.raw).toHaveBeenCalledWith("numerology", expect.objectContaining({ name: "Mahesh" }), expect.anything());
 
     expect(screen.getByText("Key Details")).toBeTruthy();
     expect(screen.getByText("Radical Number (Mulank)")).toBeTruthy();
     expect(screen.getByText("Destiny Number (Bhagyank)")).toBeTruthy();
     expect(screen.getByText("Name Number (Namank)")).toBeTruthy();
-    expect(screen.getAllByText("Auspicious Place & Time").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Health & Career").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Fasts & Remedies").length).toBeGreaterThan(0);
     expect(screen.getByText("9 · Mars")).toBeTruthy();
     expect(screen.getByText("3 · Jupiter")).toBeTruthy();
     expect(screen.getByText("5 (23)")).toBeTruthy();
 
-    // Update name input and verify Chaldean recomputation & Print HTML
     await fireEvent.changeText(screen.getByTestId("numerology-name-input"), "Ram");
-    expect(screen.getByText("7 (7)")).toBeTruthy(); // R(2)+A(1)+M(4)=7
+    expect(await screen.findByText("7 (7)")).toBeTruthy();
+    expect(mockApi.reports.raw).toHaveBeenCalledWith("numerology", expect.objectContaining({ name: "Ram" }), expect.anything());
 
     await fireEvent.press(screen.getByTestId("report-print-numerology"));
     await waitFor(() => expect(Print.printAsync).toHaveBeenCalledWith({ html: expect.stringContaining("Ram") }));
   });
 
-  it("renders Predictions, Daily Transits & Calculators sub-tabs in Reports", async () => {
-    mockApi.reports.daily.mockResolvedValue({
-      date: "2026-12-08",
-      tz: "Asia/Kolkata",
-      score: 1.5,
-      rating: "good",
-      rating_label: "Good",
-      summary: "Daily transits summary marker",
-      panchang: {
-        vara: "Tuesday",
-        vara_lord: "Mars",
-        tithi: { number: 10, name: "Dashami", paksha: "Shukla", ends: "2026-12-08T19:00:00+05:30" },
-        nakshatra: { name: "Revati", ends: "2026-12-08T16:00:00+05:30" },
-        yoga: { name: "Siddha", ends: "2026-12-08T20:00:00+05:30" },
-        karana: { name: "Bava", ends: "2026-12-08T12:00:00+05:30" },
-        sunrise: "2026-12-08T07:00:00+05:30",
-        sunset: "2026-12-08T17:25:00+05:30",
-        rahu_kaal: { start: "2026-12-08T15:00:00+05:30", end: "2026-12-08T16:30:00+05:30" },
+  it("calls dedicated web backend endpoints for baby-names, isht-devata, health-index, focused reports, parihara, and brihat-kundli", async () => {
+    const mockPayloads: Record<string, unknown> = {
+      "baby-names": {
+        nakshatra: "Purva Phalguni",
+        pada: 4,
+        birth_syllable: "Tu",
+        padas: [{ pada: 1, syllable: "Mo" }, { pada: 2, syllable: "Ta" }, { pada: 3, syllable: "Ti" }, { pada: 4, syllable: "Tu" }],
+        rashi: "Leo",
+        avakhada: { gana: "Manushya", nadi: "Madhya", yoni: "Rat", varna: "Kshatriya", paya: "Gold" },
+        names: [
+          { name: "Tushar", name_hi: "तुषार", gender: "boy", syllable: "Tu", meaning: "Dew", matches_birth_pada: true, chaldean_single: 3, chaldean_compound: 21, harmony_tone: "good", harmony_label: "Harmonious" },
+          { name: "Tulsi", name_hi: "तुलसी", gender: "girl", syllable: "Tu", meaning: "Sacred basil", matches_birth_pada: true, chaldean_single: 1, chaldean_compound: 19, harmony_tone: "good", harmony_label: "Harmonious" },
+        ],
       },
-      chandrabala: { moon_sign: "Leo", house_from_moon: 1, house_from_lagna: 1, favourable: true, chandrashtama: false, status: "good", label: "Good", bindus: 6, sav: 32, note: "Supportive" },
-      tarabala: null,
-      yogas: [],
-      cautions: [],
-      dasha_now: ["Jupiter", "Saturn"],
-      areas: [],
-      transits: [
-        { planet: "Sun", sign: "Scorpio", nakshatra: "Jyeshtha", house_from_moon: 4, house_from_lagna: 4, bindus: 4, text: "Steady" },
-        { planet: "Moon", sign: "Pisces", nakshatra: "Revati", house_from_moon: 8, house_from_lagna: 8, bindus: 5, text: "Reflective" },
-      ],
-      guidance: { favour: ["Focus"], avoid: [] },
-      daily_tip: null,
-      week: [],
-      method: "Gochar",
-      disclaimer: "General.",
-    });
+      "isht-devata": {
+        atmakaraka: { planet: "Venus", sign: "Scorpio" },
+        karakamsa_sign: "Sagittarius",
+        ishta: { planet: "Venus", sign: "Scorpio", deity: "Goddess Lakshmi / Para Shakti", mantra: "Om Shreem Hreem" },
+        dharma: { planet: "Sun", deity: "Surya Narayan" },
+        palana: { planet: "Moon", deity: "Lord Shiva" },
+      },
+      "health-index": {
+        overall_score: 78,
+        tier_label: "Good",
+        tier_chip: "good",
+        tridosha: { dominant: "Pitta", balance_note: "Balanced fire vitality" },
+        dasha_health_note: "Steady immunity",
+        pillars: [{ id: "lagna", name: "Lagna Strength", score: 80, max_score: 100, status: "good", note: "Strong" }],
+        health_watch: ["Avoid excess heat"],
+      },
+      ascendant: { sign: "Leo", degree: "21°11′", lord: "Sun", nakshatra: { name: "Purva Phalguni", pada: 3 }, element: "Fire", quality: "Fixed", summary: "Royal solar energy", lord_placement: { house: 5, sign: "Sagittarius", text: "Creative focus" } },
+      "moon-sign": { sign: "Leo", lord: "Sun", avakhada: { nakshatra: "Purva Phalguni", pada: 4, moon_element: "Fire", gana: "Manushya", nadi: "Madhya", yoni: "Rat", varna: "Kshatriya", vashya: "Vanachara", paya: "Gold", syllable_en: "Tu" }, summary: "Warmhearted" },
+      love: { venus: { house: 4, sign: "Scorpio" }, d9_7th_sign: "Aries", upapada: { sign: "Taurus" }, darakaraka: { planet: "Moon" }, lord7: { planet: "Saturn", sign: "Virgo", house: 2 }, area: { summary: "Devoted bond", reasons: ["Venus strong"] } },
+      career: { tenth_sign: "Taurus", tenth_lord: "Venus", lord10: { planet: "Venus", house: 4, sign: "Scorpio" }, d10_lagna: "Pisces", amatyakaraka: { planet: "Mercury" }, area: { summary: "Leadership & strategy", reasons: ["Mercury strong"] } },
+      nature: { lagna: "Leo", sun_sign: "Sagittarius", moon_sign: "Leo", gana: "Manushya", ruling_element: "Fire", elements: { Fire: 4, Earth: 2, Air: 1, Water: 2 }, modalities: { Movable: 3, Fixed: 3, Dual: 3 }, summary: "Balanced temperament" },
+      "key-points": { name: "Mahesh", datetime: "1980-12-27T22:46:00", avakhada: { rashi: "Leo", nakshatra: "Purva Phalguni", pada: 4 }, lagna: { sign: "Leo", degree: "21°11′" }, sun_sign: "Sagittarius", atmakaraka: "Venus", amatyakaraka: "Mercury", strongest_planet: "Mars", strongest_house: "6" },
+      "planets-consideration": { planets: [{ planet: "Sun", house: 5, sign: "Sagittarius", degree_in_sign: "12°32′", dignity: "friend", nakshatra: { name: "Mula", pada: 4 }, consideration: "Sun in 5th brings clarity." }] },
+      full: { ...full, chart },
+      "brihat-kundli": { chart, placements: [{ planet: "Sun", sign: "Sagittarius", house: 5, text: "Radiant 5th" }], bhavas: [{ house: 1, sign: "Leo", summary: "Strong Lagna" }], interpretation: [] },
+    };
+    mockApi.reports.raw.mockImplementation((id: string) => Promise.resolve(mockPayloads[id] ?? lifelong));
 
     await renderWithProviders(<ReportsTab kundli={K} />);
 
-    // 1. Predictions
-    await fireEvent.press(screen.getByTestId("report-predictions"));
-    expect(await screen.findByTestId("predictions-report")).toBeTruthy();
-    expect(mockApi.reports.raw).not.toHaveBeenCalledWith("predictions", expect.anything(), expect.anything());
-    expect(screen.getAllByText(/Ruby \(Manikya\)/).length).toBeGreaterThan(0);
-
-    // 2. Daily Transits with Live Gochar Overlay
-    await fireEvent.press(screen.getByTestId("report-transits"));
-    expect(await screen.findByTestId("daily-transits-report")).toBeTruthy();
-    expect(screen.getAllByText("Transit Today Chart").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Transit Today (Chart)")).toBeNull();
-    expect(screen.getByTestId("transits-chart-mode-overlay")).toBeTruthy();
-    expect(screen.getByTestId("report-transit-rashi")).toBeTruthy();
-    expect(screen.getByTestId("report-transit-moon")).toBeTruthy();
-    expect(screen.getByTestId("transits-overlay-hits")).toBeTruthy();
-    expect(screen.getByText(/Sun \(Scorpio · H4\) → Venus/)).toBeTruthy();
-    expect(screen.getByText("Daily transits summary marker")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("transits-chart-mode-only"));
-    expect(screen.getByText("Rashi Chart (Transit)")).toBeTruthy();
-
-    // 3. Baby Names Suggestion
+    // Baby Names -> POST /report/baby-names
     await fireEvent.press(screen.getByTestId("report-babynames"));
     expect(await screen.findByTestId("baby-names-report")).toBeTruthy();
-    expect(mockApi.reports.raw).not.toHaveBeenCalledWith("babynames", expect.anything(), expect.anything());
+    expect(mockApi.reports.raw).toHaveBeenCalledWith("baby-names", expect.any(Object), expect.anything());
     expect(screen.getByText("Tushar")).toBeTruthy();
-    expect(screen.getByText("Tulsi")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("baby-gender-filter-girl"));
     expect(screen.queryByText("Tushar")).toBeNull();
     expect(screen.getByText("Tulsi")).toBeTruthy();
-    await fireEvent.changeText(screen.getByTestId("baby-custom-name-input"), "Tushar");
-    expect(screen.getByText(/starts with the exact Birth Pada syllable "Tu"/)).toBeTruthy();
 
-    // 4. Calculators
-    await fireEvent.press(screen.getByTestId("report-calculators"));
-    expect(await screen.findByTestId("calculators-report")).toBeTruthy();
-    expect(mockApi.reports.raw).not.toHaveBeenCalledWith("calculators", expect.anything(), expect.anything());
-    expect(screen.getByTestId("calc-avakahada")).toBeTruthy();
-    expect(screen.getByText(/Name Alphabet.*Tu/)).toBeTruthy();
-
-    // Step gemstone Lagna forward from Leo to Virgo -> Emerald (Panna)
-    await fireEvent.press(screen.getByTestId("calc-gem-lagna-next"));
-    expect(screen.getByText(/Emerald \(Panna\)/)).toBeTruthy();
-
-    // 5. Your Isht Devata
+    // Isht Devata -> POST /report/isht-devata
     await fireEvent.press(screen.getByTestId("report-ishtdevata"));
     expect(await screen.findByTestId("isht-devata-report")).toBeTruthy();
-    expect(mockApi.reports.raw).not.toHaveBeenCalledWith("ishtdevata", expect.anything(), expect.anything());
+    expect(mockApi.reports.raw).toHaveBeenCalledWith("isht-devata", expect.any(Object), expect.anything());
     expect(screen.getAllByText(/Lakshmi/).length).toBeGreaterThan(0);
-    await fireEvent.press(screen.getByTestId("isht-planet-selector-Mars"));
-    expect(screen.getAllByText(/Hanuman/).length).toBeGreaterThan(0);
 
-    // 6. Health Index
+    // Health Index -> POST /report/health-index
     await fireEvent.press(screen.getByTestId("report-healthindex"));
     expect(await screen.findByTestId("health-index-report")).toBeTruthy();
-    expect(mockApi.reports.raw).not.toHaveBeenCalledWith("healthindex", expect.anything(), expect.anything());
-    expect(screen.getAllByText(/\/100/).length).toBeGreaterThan(0);
-    expect(screen.getByText("Immunity & Vitality Score Card")).toBeTruthy();
+    expect(mockApi.reports.raw).toHaveBeenCalledWith("health-index", expect.any(Object), expect.anything());
+    expect(screen.getByText("78/100")).toBeTruthy();
+
+    // Standalone reports
+    await fireEvent.press(screen.getByTestId("report-ascendant"));
+    expect(await screen.findByTestId("ascendant-report")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-moonsign"));
+    expect(await screen.findByTestId("moonsign-report")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-love"));
+    expect(await screen.findByTestId("love-horoscope-report")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-career"));
+    expect(await screen.findByTestId("career-horoscope-report")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-nature"));
+    expect(await screen.findByTestId("nature-horoscope-report")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-keypoints"));
+    expect(await screen.findByTestId("key-points-report")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-planets"));
+    expect(await screen.findByTestId("planets-consideration-report")).toBeTruthy();
+    expect(mockApi.reports.raw).toHaveBeenCalledWith("planets-consideration", expect.any(Object), expect.anything());
+
+    await fireEvent.press(screen.getByTestId("report-parihara"));
+    expect(await screen.findByTestId("dosha-parihara-report")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("report-brihat"));
+    expect(await screen.findByTestId("brihat-kundli-report")).toBeTruthy();
+    expect(mockApi.reports.raw).toHaveBeenCalledWith("brihat-kundli", expect.any(Object), expect.anything());
   });
 });

@@ -126,16 +126,58 @@ export function useMatch() {
  * One detailed report (POST /report/<id>) for a year, as of now in the birth zone.
  * Switching language keeps the previous text on screen until the new one arrives.
  */
-export function useReport<T = unknown>(id: ReportId, k: Birth, lang: Lang, year: number, enabled = true) {
+export function useReport<T = unknown>(id: ReportId, k: Birth, lang: Lang, year: number, enabled = true, name?: string) {
   const b = birthOf(k);
   const day = todayIn(b.tz);
-  const queryKey = queryKeys.report(id, b, lang, year, day);
+  const queryKey = queryKeys.report(id, b, lang, year, day, name ?? "");
   return useQuery({
     queryKey,
-    queryFn: ({ signal }) => engineApi.reports.raw<T>(id, { ...b, lang, year, at: nowIn(b.tz) }, { signal }),
+    queryFn: ({ signal }) => engineApi.reports.raw<T>(id, { ...b, name, lang, year, at: nowIn(b.tz) }, { signal }),
     placeholderData: (prev, prevQuery) => keepAcrossLanguage(prev, prevQuery, queryKey, 2),
     staleTime: 30 * 60_000,
     enabled,
+  });
+}
+
+/** Extended Chart Tab sections: Western, Upagraha, Transit Today, Char/Yogini Dasha, Lal Kitab, KP Cusp. */
+export function useChartDetails(k: Birth | null, lang: Lang, enabled = true) {
+  const b = k ? birthOf(k) : null;
+  const hasFn = typeof engineApi.astro?.chartDetails === "function";
+  const queryKey = b ? queryKeys.chartDetails(b, lang) : (["chart-details", "idle"] as const);
+  return useQuery({
+    queryKey,
+    queryFn: ({ signal }) => engineApi.astro.chartDetails({ ...b!, lang, at: nowIn(b!.tz) }, { signal }),
+    placeholderData: (prev, prevQuery) => (b ? keepAcrossLanguage(prev, prevQuery, queryKey, 1) : undefined),
+    staleTime: 30 * 60_000,
+    enabled: !!b && hasFn && enabled,
+  });
+}
+
+/** Additional Dasha systems: Char Dasha, Yogini Dasha, Lal Kitab Dasha. */
+export function useDashaSystems(k: Birth | null, lang: Lang, enabled = true) {
+  const b = k ? birthOf(k) : null;
+  const hasFn = typeof engineApi.astro?.dashaSystems === "function";
+  const queryKey = b ? queryKeys.dashaSystems(b, lang) : (["dasha-systems", "idle"] as const);
+  return useQuery({
+    queryKey,
+    queryFn: ({ signal }) => engineApi.astro.dashaSystems({ ...b!, lang, at: nowIn(b!.tz) }, { signal }),
+    placeholderData: (prev, prevQuery) => (b ? keepAcrossLanguage(prev, prevQuery, queryKey, 1) : undefined),
+    staleTime: 30 * 60_000,
+    enabled: !!b && hasFn && enabled,
+  });
+}
+
+/** Sarvatobhadra Chakra report (natal + transit for `day`). */
+export function useSarvatobhadra(k: Birth | null, lang: Lang, day: string, enabled = true) {
+  const b = k ? birthOf(k) : null;
+  const hasFn = typeof engineApi.reports?.sarvatobhadra === "function";
+  const queryKey = b ? queryKeys.sarvatobhadra(b, lang, day) : (["report", "sarvatobhadra", "idle"] as const);
+  return useQuery({
+    queryKey,
+    queryFn: ({ signal }) => engineApi.reports.sarvatobhadra({ ...b!, lang, day, at: `${day}T12:00:00` }, { signal }),
+    placeholderData: (prev, prevQuery) => (b ? keepAcrossLanguage(prev, prevQuery, queryKey, 2) : undefined),
+    staleTime: 30 * 60_000,
+    enabled: !!b && hasFn && enabled,
   });
 }
 
@@ -153,13 +195,13 @@ export function useKpReport<T = unknown>(k: Birth | null, lang: Lang, enabled = 
   });
 }
 
-/** My KP Today snapshot for a chosen date (`day`: YYYY-MM-DD). */
-export function useKpToday<T = unknown>(k: Birth, lang: Lang, day: string, enabled = true) {
+/** My KP Today snapshot for a chosen date (`day`: YYYY-MM-DD) and optional ISO datetime (`at`). */
+export function useKpToday<T = unknown>(k: Birth, lang: Lang, day: string, enabled = true, at?: string) {
   const b = birthOf(k);
-  const queryKey = queryKeys.kpToday(b, lang, day);
+  const queryKey = queryKeys.kpToday(b, lang, day, at ?? "");
   return useQuery({
     queryKey,
-    queryFn: ({ signal }) => engineApi.reports.kpToday<T>({ ...b, lang, day }, { signal }),
+    queryFn: ({ signal }) => engineApi.reports.kpToday<T>({ ...b, lang, day, ...(at ? { at } : {}) }, { signal }),
     placeholderData: (prev, prevQuery) => keepAcrossLanguage(prev, prevQuery, queryKey, 2),
     staleTime: 30 * 60_000,
     enabled,

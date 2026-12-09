@@ -5,6 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { Linking, View } from "react-native";
+import { engineApi } from "@/api";
 import { KundliChart } from "@/components/kundli/KundliChart";
 import { TransitsTable } from "@/components/horoscope/parts";
 import { Button, Chip, DataTable, IconButton, SegmentedControl, Stat, StatRow, Text, TextField } from "@/components/ui";
@@ -12,11 +13,12 @@ import { evaluateCustomBabyName, type BabyNamesReportData } from "@/domain/babyN
 import { todayIn } from "@/domain/birth";
 import { labelsBySign, SHODASHVARGA_CHARTS, signIndex } from "@/domain/chart";
 import { isCurrent } from "@/domain/dasha";
+import { evaluateKaalSarpParihara, evaluateMangalDoshaParihara } from "@/domain/doshaCancellations";
 import { formatDate, humanize } from "@/domain/format";
 import { computeIshtDevata, type HealthIndexResult } from "@/domain/ishtHealth";
 import { computeLalKitabMonths } from "@/domain/lalKitabMonths";
 import { analyzeLalKitabTeva, type HouseState, type PlanetHouseDignity } from "@/domain/lalKitabTeva";
-import type { NumerologyReportData } from "@/domain/numerology";
+import type { NumDigit, NumerologyReportData, NumTone } from "@/domain/numerology";
 import {
   buildGocharOverlay, computeAvakahada, computeGemstonesForLagna, computeRashiCompatibility, lookupDashaAtDate,
   type GeneralPredictionsData,
@@ -26,6 +28,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { usePreferences } from "@/state/preferences";
 import { makeStyles, radius, spacing, useTheme } from "@/theme";
 import type { Chart, DailyReport, Dasha, Kundli, SadeSati } from "@/types/api";
+import { VarshphalReportView } from "./VarshphalSection";
 import {
   AfflList, BhavTable, Block, Bullets, ChartGrid, Chips, Fold, H2, H3, HealthWatch, LabelLine, LkChart, MiniChart, NakDoshas,
   Note, P, PageLinks, PlacementCard, RemedyDays, RemedyPlan, RemedySet, RinBlock, ScoreBar, rateTone, verdictTone, type Json,
@@ -77,11 +80,24 @@ export function IssuesReport({ r }: { r: Json }) {
 
 // ---------- Dosha analysis ("what's wrong") ----------
 export function DoshaReport({ r }: { r: Json }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const bad = r.interpretation.filter((f: Json) => f.nature === "challenging" || f.category === "dosha");
+  const mangalP = r.chart ? evaluateMangalDoshaParihara(r.chart, lang) : null;
+  const ksP = r.chart ? evaluateKaalSarpParihara(r.chart, lang) : null;
   return (
     <>
       <AfflList list={r.afflictions} />
+      {mangalP && ksP ? (
+        <View testID="dosha-report-parihara">
+          <H2>{t("rep_dosha_parihara")}</H2>
+          <Block tone={mangalP.status === "active" ? "bad" : "good"} title={`${t("manglik")}: ${mangalP.summary}`}>
+            <Bullets items={mangalP.reasons} />
+          </Block>
+          <Block tone={ksP.status === "active" ? "bad" : ksP.status === "reduced" ? "mixed" : "good"} title={`${t("kaal_sarp")}: ${ksP.summary}`}>
+            <Bullets items={ksP.reasons} />
+          </Block>
+        </View>
+      ) : null}
       <NakDoshas list={r.nakshatra_doshas || []} />
       <RemedyPlan plan={r.remedy_plan} />
       {bad.length > 0 && (
@@ -246,20 +262,37 @@ function LalKitabTevaWorksheet({
   annualHouses,
   age,
   quick,
+  apiTeva,
 }: {
   natalHouses: Record<string, number>;
   annualHouses: Record<string, number>;
   age: number;
   quick: Json[];
+  apiTeva?: Json;
 }) {
   const { t, T, lang } = useI18n();
   const s = useStyles();
   const [mode, setMode] = useState<"natal" | "annual" | "worksheet">("natal");
   const [wsHouses, setWsHouses] = useState<Record<string, number>>(() => ({ ...natalHouses }));
+  const [wsResult, setWsResult] = useState<Json | null>(null);
+  const [wsLoading, setWsLoading] = useState(false);
   const [upayDays, setUpayDays] = useState<Record<string, number>>({});
 
   const activeHouses = mode === "annual" ? annualHouses : mode === "worksheet" ? wsHouses : natalHouses;
   const teva = useMemo(() => analyzeLalKitabTeva(activeHouses, lang), [activeHouses, lang]);
+
+  const runWorksheetApi = async (houses: Record<string, number>) => {
+    if (typeof engineApi.reports?.lalKitabWorksheet !== "function") return;
+    setWsLoading(true);
+    try {
+      const res = await engineApi.reports.lalKitabWorksheet({ houses, lang });
+      setWsResult(res);
+    } catch {
+      // Fallback gracefully to client Teva analysis
+    } finally {
+      setWsLoading(false);
+    }
+  };
 
   const stepPlanet = (planet: string, delta: number) => {
     setWsHouses((prev) => {
@@ -337,7 +370,37 @@ function LalKitabTevaWorksheet({
               );
             })}
           </View>
+          <View style={s.wsActions}>
+            <Button
+              testID="lk-ws-analyze"
+              size="sm"
+              label={wsLoading ? "..." : lang === "hi" ? "वर्कशीट विश्लेषण (API)" : "Analyze Worksheet"}
+              disabled={wsLoading}
+              onPress={() => runWorksheetApi(wsHouses)}
+            />
+          </View>
+          {wsResult?.planets && (
+            <View testID="lk-ws-api-results">
+              {(wsResult.planets as Json[]).map((pRow, i) => (
+                <Block
+                  key={`${pRow.planet}-${i}`}
+                  tone={pRow.nature === "benefic" ? "good" : pRow.nature === "challenging" ? "bad" : "neutral"}
+                  title={`${T(pRow.planet)} · Khana ${pRow.house}`}
+                >
+                  {pRow.text ? <P>{pRow.text}</P> : null}
+                </Block>
+              ))}
+            </View>
+          )}
         </View>
+      )}
+      {apiTeva?.teva_type && (
+        <Chips>
+          <Chip tone="accent" label={String(apiTeva.teva_type)} />
+          {Array.isArray(apiTeva.masnui) && apiTeva.masnui.map((m: string, idx: number) => (
+            <Chip key={idx} tone="neutral" label={m} />
+          ))}
+        </Chips>
       )}
 
       <StatRow>
@@ -469,9 +532,18 @@ function LalKitabTevaWorksheet({
 
 export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
   const { t, T } = useI18n();
-  const months = computeLalKitabMonths(r.varshphal?.annual_houses);
+  const months = useMemo(() => {
+    if (Array.isArray(r.month_charts) && r.month_charts.length > 0) {
+      return r.month_charts.map((mc: Json) => ({
+        month: Number(mc.month ?? 1),
+        houses: (mc.houses ?? mc.planet_houses ?? {}) as Record<string, number>,
+        focusPlanets: (mc.focus_planets ?? mc.active_planets ?? Object.entries<number>(mc.houses ?? {}).filter(([, h]) => h === 1).map(([p]) => p)) as string[],
+      }));
+    }
+    return computeLalKitabMonths(r.varshphal?.annual_houses);
+  }, [r.month_charts, r.varshphal?.annual_houses]);
   const [monthFilter, setMonthFilter] = useState<string>("all");
-  const visibleMonths = monthFilter === "all" ? months : months.filter((m) => String(m.month) === monthFilter);
+  const visibleMonths = monthFilter === "all" ? months : months.filter((m: Json) => String(m.month) === monthFilter);
 
   return (
     <>
@@ -490,10 +562,10 @@ export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
             onChange={setMonthFilter}
             segments={[
               { value: "all", label: t("chart_all") },
-              ...months.map((m) => ({ value: String(m.month), label: `${t("lk_month")} ${m.month}` })),
+              ...months.map((m: Json) => ({ value: String(m.month), label: `${t("lk_month")} ${m.month}` })),
             ]}
           />
-          {visibleMonths.map((m) => (
+          {visibleMonths.map((m: Json) => (
             <Block
               key={m.month}
               tone="neutral"
@@ -518,6 +590,7 @@ export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
         annualHouses={r.varshphal.annual_houses}
         age={r.age}
         quick={r.quick}
+        apiTeva={r.teva}
       />
       <LkRows list={r.planets} annual={false} books={books} />
       <H3>{t("lk_quick")}</H3>
@@ -531,6 +604,7 @@ export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
 // ---------- Varshphal ----------
 export function VarshphalReport({ r, books }: { r: Json; books: Json }) {
   const { t, T } = useI18n();
+  if (r.tajika) return <VarshphalReportView r={r} books={books} />;
   const tp = r.tithi_pravesha, tc = tp.chart;
   const d1 = Object.fromEntries(Object.entries<any>(tc.planets).map(([p, v]) => [p, v.sign_index - 1]));
   const rows = Object.entries<any>(tc.planets).map(([p, v]) => ({ p, v }));
@@ -869,16 +943,116 @@ export function BhriguReport({ r, books }: { r: Json; books: Json }) {
 }
 
 // ---------- Numerology ----------
+function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en" | "hi"): NumerologyReportData {
+  if ("keyDetails" in raw && raw.keyDetails) return raw as NumerologyReportData;
+  const kd = (raw.key_details ?? {}) as Json;
+  const rad = (raw.radical ?? {}) as Json;
+  const dest = (raw.destiny ?? {}) as Json;
+  const na = (raw.name_analysis ?? {}) as Json;
+  const apt = (raw.auspicious_place_time ?? {}) as Json;
+  const hc = (raw.health_career ?? {}) as Json;
+  const fr = (raw.fasts_remedies ?? {}) as Json;
+  const toDigit = (v: unknown): NumDigit => (Math.max(1, Math.min(9, Number(v) || 1)) as NumDigit);
+  const toTone = (code?: string): NumTone => (code === "friendly" ? "good" : code === "enemy" ? "bad" : "mixed");
+  const splitArr = (v: unknown) =>
+    Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(/,|।|·/).map((s) => s.trim()).filter(Boolean) : [];
+  const mulank = toDigit(kd.radical_number ?? rad.number ?? 1);
+  const bhagyank = toDigit(kd.destiny_number ?? dest.number ?? 1);
+  const namank = toDigit(kd.name_number ?? na.chaldean_number ?? 1);
+  const chaldeanCompound = Number(kd.name_compound ?? na.chaldean_compound ?? 0);
+  return {
+    lang,
+    keyDetails: {
+      name: String(kd.name ?? raw.name ?? "—"),
+      dob: String(kd.dob ?? raw.dob ?? "—"),
+      place: String(kd.place ?? ""),
+      mulank,
+      bhagyank,
+      namank,
+      chaldeanCompound,
+      pythagoreanNamank: toDigit(na.pythagorean_number ?? 1),
+      pythagoreanCompound: Number(na.pythagorean_compound ?? 0),
+      rulingPlanet: String(kd.ruling_planet ?? rad.planet ?? ""),
+      destinyPlanet: String(kd.destiny_planet ?? dest.planet ?? ""),
+      friendlyNumbers: Array.isArray(kd.friendly_numbers) ? kd.friendly_numbers : [],
+      neutralNumbers: Array.isArray(kd.neutral_numbers) ? kd.neutral_numbers : [],
+      enemyNumbers: Array.isArray(kd.enemy_numbers) ? kd.enemy_numbers : [],
+      luckyColors: splitArr(kd.lucky_colors),
+      avoidColors: splitArr(kd.avoid_colors),
+      luckyDays: splitArr(kd.lucky_days),
+      luckyDates: Array.isArray(kd.lucky_dates) ? kd.lucky_dates : [],
+      luckyGem: String(kd.lucky_gem ?? "—"),
+      luckyMetal: String(kd.lucky_metal ?? "—"),
+      luckyDirection: String(kd.direction ?? apt.direction ?? "—"),
+      deity: String(kd.deity ?? fr.deity ?? "—"),
+    },
+    radical: {
+      number: mulank,
+      dayCompound: mulank,
+      planet: String(rad.planet ?? kd.ruling_planet ?? ""),
+      summary: String(rad.summary ?? ""),
+      strengths: Array.isArray(rad.points) ? rad.points : [],
+      cautions: Array.isArray(rad.cautions) ? rad.cautions : [],
+    },
+    destiny: {
+      number: bhagyank,
+      dateCompound: bhagyank,
+      planet: String(dest.planet ?? kd.destiny_planet ?? ""),
+      summary: String(dest.summary ?? dest.synergy_with_radical ?? ""),
+      mulankSynergy: String(dest.compatibility?.label ?? ""),
+      mulankSynergyTone: toTone(dest.compatibility?.code),
+    },
+    nameAnalysis: {
+      name: String(na.clean_name ?? raw.name ?? "—"),
+      breakdown: [],
+      chaldeanCompound,
+      chaldeanSingle: namank,
+      pythagoreanCompound: Number(na.pythagorean_compound ?? 0),
+      pythagoreanSingle: toDigit(na.pythagorean_number ?? 1),
+      planet: String(na.planet ?? kd.name_planet ?? ""),
+      verdictWithRadical: String(na.vs_radical?.label ?? "—"),
+      verdictWithRadicalTone: toTone(na.vs_radical?.code),
+      verdictWithDestiny: String(na.vs_destiny?.label ?? "—"),
+      verdictWithDestinyTone: toTone(na.vs_destiny?.code),
+      overallTone: toTone(na.vs_radical?.code),
+      guidance: String(na.verdict ?? na.summary ?? ""),
+    },
+    auspiciousPlaceTime: {
+      directions: String(apt.direction ?? kd.direction ?? "—"),
+      places: splitArr(apt.places),
+      bestTimeOfDay: String(apt.times ?? "—"),
+      luckyDates: Array.isArray(apt.lucky_dates) ? apt.lucky_dates : [],
+      favourableDays: splitArr(apt.lucky_days),
+      favourableMonths: splitArr(apt.favourable_months),
+    },
+    healthCareer: {
+      healthRisks: splitArr(hc.health),
+      healthAdvice: splitArr(hc.destiny_career),
+      careerFields: splitArr(hc.career),
+      workStyle: String(hc.destiny_career ?? rad.summary ?? ""),
+    },
+    fastsRemedies: {
+      fastDay: String(fr.fast ?? "—"),
+      fastPractice: String(fr.fast ?? ""),
+      deity: String(fr.deity ?? kd.deity ?? "—"),
+      mantra: String(fr.mantra ?? kd.mantra ?? "—"),
+      charities: Array.isArray(fr.remedies) ? fr.remedies : [],
+      remedies: Array.isArray(fr.remedies) ? fr.remedies : [],
+    },
+  };
+}
+
 export function NumerologyReport({
-  r,
+  r: rawR,
   nameValue,
   onNameChange,
 }: {
-  r: NumerologyReportData;
+  r: NumerologyReportData | Json;
   nameValue: string;
   onNameChange: (v: string) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const r = useMemo(() => normalizeNumerologyPayload(rawR, lang), [rawR, lang]);
   const kd = r.keyDetails;
   const na = r.nameAnalysis;
   return (
@@ -1307,8 +1481,57 @@ export function CalculatorsReport({
 }
 
 // ---------- Baby Names Suggestion ----------
-export function BabyNamesReport({ r }: { r: BabyNamesReportData }) {
+function normalizeBabyNamesPayload(raw: BabyNamesReportData | Json, lang: "en" | "hi"): BabyNamesReportData {
+  if ("suggestions" in raw && Array.isArray(raw.suggestions)) return raw as BabyNamesReportData;
+  const toDigit = (v: unknown): NumDigit => (Math.max(1, Math.min(9, Number(v) || 1)) as NumDigit);
+  const padas = Array.isArray(raw.padas) ? (raw.padas as Json[]) : [];
+  const primarySyllable = String(
+    lang === "hi" ? (raw.birth_syllable_hi ?? raw.birth_syllable ?? "—") : (raw.birth_syllable ?? "—"),
+  );
+  const rawSylls = padas.length > 0
+    ? padas.map((p) => String(lang === "hi" ? (p.syllable_hi ?? p.syllable) : p.syllable))
+    : [primarySyllable, primarySyllable, primarySyllable, primarySyllable];
+  const allPadaSyllables: [string, string, string, string] = [
+    rawSylls[0] ?? primarySyllable,
+    rawSylls[1] ?? primarySyllable,
+    rawSylls[2] ?? primarySyllable,
+    rawSylls[3] ?? primarySyllable,
+  ];
+  const rawNames = Array.isArray(raw.names) ? (raw.names as Json[]) : [];
+  const suggestions = rawNames.map((n) => ({
+    nameEn: String(n.name ?? n.name_en ?? ""),
+    nameHi: String(n.name_hi ?? n.name ?? ""),
+    gender: (n.gender === "girl" ? "girl" : "boy") as "boy" | "girl",
+    syllable: String(n.syllable ?? primarySyllable),
+    meaningEn: String(n.meaning ?? n.meaning_en ?? ""),
+    meaningHi: String(n.meaning_hi ?? n.meaning ?? ""),
+    matchesBirthPada: Boolean(n.matches_birth_pada ?? (Number(n.pada ?? raw.pada) === Number(raw.pada))),
+    chaldeanSingle: toDigit(n.chaldean_single ?? n.chaldean_number ?? 1),
+    chaldeanCompound: Number(n.chaldean_compound ?? 1),
+    harmonyTone: (n.harmony_tone === "good" ? "good" : n.harmony_tone === "bad" ? "bad" : "mixed") as NumTone,
+    harmonyLabel: String(n.harmony_label ?? n.harmony ?? "—"),
+  }));
+  const avk = (raw.avakhada ?? {}) as Json;
+  return {
+    nakshatra: String(raw.nakshatra ?? "—"),
+    pada: Number(raw.pada ?? 1),
+    moonSign: String(raw.rashi ?? raw.moon_sign ?? "—"),
+    gana: String(avk.gana ?? "—"),
+    nadi: String(avk.nadi ?? "—"),
+    yoni: String(avk.yoni ?? "—"),
+    varna: String(avk.varna ?? "—"),
+    paya: String(avk.paya ?? "—"),
+    primarySyllable,
+    allPadaSyllables,
+    mulank: toDigit(raw.mulank ?? 1),
+    bhagyank: toDigit(raw.bhagyank ?? 1),
+    suggestions,
+  };
+}
+
+export function BabyNamesReport({ r: rawR }: { r: BabyNamesReportData | Json }) {
   const { t, T, lang } = useI18n();
+  const r = useMemo(() => normalizeBabyNamesPayload(rawR, lang), [rawR, lang]);
   const [genderFilter, setGenderFilter] = useState<"all" | "boy" | "girl">("all");
   const [padaScope, setPadaScope] = useState<"pada" | "all">("pada");
   const [customName, setCustomName] = useState("");
@@ -1412,13 +1635,45 @@ export function BabyNamesReport({ r }: { r: BabyNamesReportData }) {
 }
 
 // ---------- Your Isht Devata ----------
-export function IshtDevataReport({ chart }: { chart: Chart }) {
+export function IshtDevataReport({ r: apiR, chart }: { r?: Json; chart?: Chart }) {
   const { t, T, lang } = useI18n();
   const [selectedPlanet, setSelectedPlanet] = useState<string>("natal");
-  const r = useMemo(
-    () => computeIshtDevata(chart, lang, selectedPlanet === "natal" ? undefined : selectedPlanet),
+  const fallbackR = useMemo(
+    () => (chart ? computeIshtDevata(chart, lang, selectedPlanet === "natal" ? undefined : selectedPlanet) : null),
     [chart, lang, selectedPlanet],
   );
+
+  // If caller passes /report/isht-devata JSON (`apiR`) and user hasn't picked a manual planet override
+  const useApi = !!apiR && selectedPlanet === "natal";
+  const r = useMemo(() => {
+    if (useApi && apiR) {
+      const ishta = (apiR.ishta ?? {}) as Json;
+      const dharma = (apiR.dharma ?? {}) as Json;
+      const palana = (apiR.palana ?? {}) as Json;
+      const ak = typeof apiR.atmakaraka === "string" ? apiR.atmakaraka : (apiR.atmakaraka?.planet ?? "—");
+      return {
+        atmakaraka: String(ak),
+        karakamsaSign: String(apiR.karakamsa_sign ?? "—"),
+        twelfthSign: String(ishta.sign ?? apiR.twelfth_sign ?? "—"),
+        primaryPlanet: String(ishta.planet ?? apiR.primary_planet ?? ak),
+        deity: String(lang === "hi" ? (ishta.deity_hi ?? ishta.deity ?? "—") : (ishta.deity ?? "—")),
+        ruleBasis: String(lang === "hi" ? (ishta.rule_hi ?? ishta.rule ?? "") : (ishta.rule ?? apiR.note ?? "")),
+        avatar: String(ishta.form ?? ishta.avatar ?? "—"),
+        mantra: String(ishta.mantra ?? apiR.mantra_5th?.mantra ?? "—"),
+        stotra: String(ishta.stotra ?? "—"),
+        worshipDay: String(ishta.day ?? ishta.worship_day ?? "—"),
+        offering: String(ishta.offering ?? "—"),
+        guidance: String(ishta.guidance ?? ""),
+        palanPlanet: String(palana.planet ?? "—"),
+        palanDeity: String(lang === "hi" ? (palana.deity_hi ?? palana.deity ?? "—") : (palana.deity ?? "—")),
+        guruPlanet: String(dharma.planet ?? "—"),
+        guruDeity: String(lang === "hi" ? (dharma.deity_hi ?? dharma.deity ?? "—") : (dharma.deity ?? "—")),
+      };
+    }
+    return fallbackR;
+  }, [useApi, apiR, fallbackR, lang]);
+
+  if (!r) return null;
 
   return (
     <View testID="isht-devata-report">
@@ -1431,26 +1686,30 @@ export function IshtDevataReport({ chart }: { chart: Chart }) {
 
       <H2>{t("isht_title")}</H2>
       <Block tone="accent" title={r.deity} right={<Chip tone="accent" label={T(r.primaryPlanet)} />}>
-        <P>{r.ruleBasis}</P>
+        {r.ruleBasis ? <P>{r.ruleBasis}</P> : null}
         <LabelLine label={t("isht_form")}>{r.avatar}</LabelLine>
         <LabelLine label={t("num_mantra")}>{r.mantra}</LabelLine>
         <LabelLine label={t("isht_stotra")}>{r.stotra}</LabelLine>
         <LabelLine label={t("isht_day")}>{r.worshipDay}</LabelLine>
         <LabelLine label={t("isht_offering")}>{r.offering}</LabelLine>
-        <P>{r.guidance}</P>
+        {r.guidance ? <P>{r.guidance}</P> : null}
       </Block>
 
-      <H3>{t("isht_explore_planet")}</H3>
-      <SegmentedControl
-        scroll
-        testID="isht-planet-selector"
-        value={selectedPlanet}
-        onChange={setSelectedPlanet}
-        segments={[
-          { value: "natal", label: t("natal") },
-          ...PLANETS.map((p) => ({ value: p, label: T(p) })),
-        ]}
-      />
+      {chart && (
+        <>
+          <H3>{t("isht_explore_planet")}</H3>
+          <SegmentedControl
+            scroll
+            testID="isht-planet-selector"
+            value={selectedPlanet}
+            onChange={setSelectedPlanet}
+            segments={[
+              { value: "natal", label: t("natal") },
+              ...PLANETS.map((p) => ({ value: p, label: T(p) })),
+            ]}
+          />
+        </>
+      )}
 
       <Block tone="neutral" title={t("isht_palan")} right={<Chip tone="neutral" label={T(r.palanPlanet)} />}>
         <P>{r.palanDeity}</P>
@@ -1463,8 +1722,49 @@ export function IshtDevataReport({ chart }: { chart: Chart }) {
 }
 
 // ---------- Health Index ----------
-export function HealthIndexReport({ r }: { r: HealthIndexResult }) {
-  const { t } = useI18n();
+function normalizeHealthPayload(raw: HealthIndexResult | Json, lang: "en" | "hi"): HealthIndexResult {
+  if ("score" in raw && "grade" in raw) return raw as HealthIndexResult;
+  const score = Number(raw.overall_score ?? 70);
+  const tridosha = (raw.tridosha ?? {}) as Json;
+  const toTone = (st?: string, sc = 70) =>
+    st === "strong" || st === "good" || sc >= 70 ? "good" : st === "weak" || st === "afflicted" || sc < 50 ? "bad" : "mixed";
+  const pillars = Array.isArray(raw.pillars)
+    ? (raw.pillars as Json[]).map((p) => {
+        const sc = Number(p.score ?? 70);
+        const mx = Number(p.max_score ?? 100);
+        const pct = mx > 0 ? Math.round((sc / mx) * 100) : sc;
+        return {
+          id: String(p.id ?? p.name ?? ""),
+          label: String(lang === "hi" ? (p.name_hi ?? p.name ?? "") : (p.name ?? "")),
+          score: pct,
+          tone: toTone(p.status, pct) as "good" | "mixed" | "bad",
+          detail: String(lang === "hi" ? (p.note_hi ?? p.note ?? "") : (p.note ?? "")),
+        };
+      })
+    : [];
+  const watchAreas = Array.isArray(raw.health_watch)
+    ? (raw.health_watch as Json[]).map((w) => (typeof w === "string" ? w : `${w.nakshatra ?? ""}: ${w.watch ?? w.parts ?? ""}`))
+    : [];
+  const dailyHabits = Array.isArray(raw.daily_habits)
+    ? (raw.daily_habits as string[])
+    : raw.dasha_health_note
+      ? [String(raw.dasha_health_note)]
+      : [];
+  return {
+    score,
+    grade: String(lang === "hi" ? (raw.tier_label_hi ?? raw.tier_label ?? raw.tier ?? "Good") : (raw.tier_label ?? raw.tier ?? "Good")),
+    tone: toTone(raw.tier_chip, score) as "good" | "mixed" | "bad",
+    prakriti: String(tridosha.dominant ?? raw.prakriti ?? "—"),
+    summary: String(raw.dasha_health_note ?? tridosha.balance_note ?? ""),
+    pillars,
+    watchAreas,
+    dailyHabits,
+  };
+}
+
+export function HealthIndexReport({ r: rawR }: { r: HealthIndexResult | Json }) {
+  const { t, lang } = useI18n();
+  const r = useMemo(() => normalizeHealthPayload(rawR, lang), [rawR, lang]);
   return (
     <View testID="health-index-report">
       <StatRow>

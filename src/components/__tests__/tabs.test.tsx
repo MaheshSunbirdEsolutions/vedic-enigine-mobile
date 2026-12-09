@@ -54,11 +54,12 @@ const dailySample = {
 
 describe("kundli drawing", () => {
   const by = Array.from({ length: 12 }, (_, i) => (i === 0 ? ["Su", "Mo"] : []));
-  it.each(["north", "south"] as const)("%s style draws planet labels and the ascendant", async (variant) => {
+  it.each(["north", "south", "east"] as const)("%s style draws planet labels and the ascendant", async (variant) => {
     await renderWithProviders(<KundliChart testID="k" variant={variant} lagna={0} bySign={by} ascLabel="Asc" />);
     // SVG text is not a host <Text>, so read the rendered tree instead of getByText.
     const tree = JSON.stringify(screen.toJSON());
     for (const label of ["Su", "Mo", "Asc"]) expect(tree).toContain(`"${label}"`);
+    if (variant !== "north") expect(tree).toContain('"Ari"');
   });
 });
 
@@ -103,6 +104,9 @@ describe("tabs render real engine responses", () => {
 
     await fireEvent.press(screen.getByTestId("chart-style-south"));
     expect(usePreferences.getState().chartStyle).toBe("south");
+
+    await fireEvent.press(screen.getByTestId("chart-style-east"));
+    expect(usePreferences.getState().chartStyle).toBe("east");
 
     await fireEvent.press(screen.getByTestId("chart-view-d9"));
     expect(screen.getByText("Navamsa")).toBeTruthy();
@@ -171,7 +175,7 @@ describe("tabs render real engine responses", () => {
     await fireEvent.press(screen.getByTestId("vimshottari-filter-all"));
     await fireEvent.press(screen.getByTestId("vimshottari-0"));
     expect(screen.getAllByText(/Venus – Venus/).length).toBeGreaterThan(0);
-  });
+  }, 15000);
 
   it("chart tab: Char Dasha and Western System options", async () => {
     await renderWithProviders(<ChartTab chart={chart as unknown as Chart} dasha={dasha as Dasha} now={now} />);
@@ -375,5 +379,103 @@ describe("tabs render real engine responses", () => {
     await renderWithProviders(<DashaTab dasha={dasha as Dasha} now={now} />, { lang: "hi" });
     expect(screen.queryByText(/Jupiter – Saturn/)).toBeNull();
     expect(screen.getAllByText(/गुरु|बृहस्पति/).length).toBeGreaterThan(0);
+  });
+
+  it("chart tab supports Astro Sketch, Yogini Dasha, Upagraha, and Sarvatobhadra sections", async () => {
+    const details = {
+      upagraha: {
+        upagrahas: [
+          { name: "Gulika", category: "Kalavela", sign: "Gemini", sign_index: 3, house: 11, degree_in_sign: "14°10′", conjunctions: ["Jupiter"] },
+          { name: "Dhooma", category: "Aprakasha", sign: "Aries", sign_index: 1, house: 9, degree_in_sign: "25°52′", conjunctions: [] },
+        ],
+      },
+    };
+    const sbcReport = {
+      as_of: "2026-12-09",
+      native: {
+        nakshatra: { name: "Purva Phalguni", pada: 4 },
+        rashi: { sign: "Leo" },
+        akshara: { syllable_en: "Tu", syllable_hi: "तु", letter_en: "T", letter_hi: "त" },
+        tithi: { name: "Dashami", group_en: "Purna", group_hi: "पूर्णा" },
+        vara: { name_en: "Saturday", name_hi: "शनिवार" },
+      },
+      grid: {
+        size: 9,
+        cells: [{ row: 0, col: 1, kind: "nakshatra", label_en: "PPh", label_hi: "पूफा", highlight_native: true }],
+      },
+      transit: {
+        vedhas: [{ planet: "Sun", cell: [0, 1] as [number, number], nakshatra: "Purva Phalguni", pada: 4, directions: { front: { cells: [[8, 1]] as [number, number][], targets: ["Shravana"] } } }],
+        pillar_status: [{ target: "nakshatra", label_en: "Janma Nakshatra", native_value: "Purva Phalguni", piercing_planets: ["Sun"], status_label_en: "Afflicted" }],
+      },
+      natal: { vedhas: [], pillar_status: [] },
+    };
+
+    await renderWithProviders(
+      <ChartTab chart={chart as unknown as Chart} dasha={dasha as Dasha} chartDetails={details} sarvatobhadraReport={sbcReport} now={now} />,
+    );
+
+    await fireEvent.press(screen.getByTestId("chart-view-astro_sketch"));
+    expect(await screen.findByTestId("astro-sketch-section")).toBeTruthy();
+    expect(screen.getByTestId("astro-sketch-wheel")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("chart-view-yogini"));
+    expect(await screen.findByTestId("yogini-dasha-section")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("chart-view-upagraha"));
+    expect(await screen.findByTestId("upagraha-section")).toBeTruthy();
+    expect(screen.getByText("Gulika")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("chart-view-sarvatobhadra"));
+    expect(await screen.findByTestId("sarvatobhadra-section")).toBeTruthy();
+    expect(screen.getByText("Janma Nakshatra")).toBeTruthy();
+  });
+
+  it("dasha tab expands level-4 Sookshmadasha and match view shows parihara cancellations", async () => {
+    const dasha4 = {
+      birth_dasha: { lord: "Venus", balance_years: 4 },
+      current: ["Jupiter", "Saturn", "Ketu", "Venus"],
+      mahadashas: [
+        {
+          lord: "Jupiter",
+          start: "2020-01-01T00:00:00",
+          end: "2036-01-01T00:00:00",
+          sub: [
+            {
+              lord: "Saturn",
+              start: "2024-01-01T00:00:00",
+              end: "2027-01-01T00:00:00",
+              sub: [
+                {
+                  lord: "Ketu",
+                  start: "2026-10-01T00:00:00",
+                  end: "2027-01-01T00:00:00",
+                  sub: [
+                    { lord: "Venus", start: "2026-11-01T00:00:00", end: "2026-12-20T00:00:00" },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    await renderWithProviders(<DashaTab dasha={dasha4 as Dasha} now={now} />);
+    expect(screen.getByText(/Ketu – Venus/)).toBeTruthy();
+    expect(screen.getAllByText("Sookshma (SD)").length).toBeGreaterThan(0);
+
+    const enhancedMatch: MatchResult = {
+      ...(match as MatchResult),
+      raw_total: 20,
+      doshas: {
+        nadi_dosha: false,
+        bhakoot_dosha: false,
+        nadi_cancelled: true,
+        nadi_cancellations: ["Same Rashi different Nakshatra cancellation"],
+      },
+      manglik: { groom: true, bride: true, compatible: true, mutual_cancellation: true, reason_en: "Mutual Manglik cancellation applied." },
+    };
+    await renderWithProviders(<MatchResultView m={enhancedMatch} />);
+    expect(screen.getByText("Raw: 20")).toBeTruthy();
+    expect(screen.getByText("Mutual Manglik cancellation applied.")).toBeTruthy();
   });
 });

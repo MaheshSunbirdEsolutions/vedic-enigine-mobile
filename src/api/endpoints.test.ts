@@ -30,13 +30,17 @@ describe("engine endpoints", () => {
     await api.meta.places("mandi");
     await api.reports.raw("kp", { ...birth, lang: "en" });
     await api.reports.kpToday({ ...birth, lang: "en", day: "2026-12-03" });
+    await api.astro.chartDetails({ ...birth, lang: "en", at: "2026-01-01T00:00:00" });
+    await api.astro.dashaSystems({ ...birth, lang: "en", at: "2026-01-01T00:00:00" });
+    await api.reports.sarvatobhadra({ ...birth, lang: "en", day: "2026-12-03" });
+    await api.reports.lalKitabWorksheet({ houses: { Sun: 1, Moon: 4 }, lang: "en" });
 
     const calls = request.mock.calls.map(([path, o]) => [path, o]);
     expect(calls[0]).toEqual(["/kundlis", expect.objectContaining({ query: { q: "ram" } })]);
     expect(calls[1][0]).toBe("/kundlis/a%2Fb");
     expect(calls[2]).toEqual(["/kundlis/1", expect.objectContaining({ method: "PUT" })]);
     expect(calls[3]).toEqual(["/kundlis/1", { method: "DELETE" }]);
-    expect(calls[4][1].body).toMatchObject({ levels: 3, at: "2026-01-01T00:00:00", tz: "Asia/Kolkata" });
+    expect(calls[4][1].body).toMatchObject({ levels: 4, at: "2026-01-01T00:00:00", tz: "Asia/Kolkata" });
     expect(calls[5][1].body).toEqual({ groom: birth, bride: birth });
     expect(calls[6]).toEqual(["/horoscope/daily", expect.objectContaining({ body: expect.objectContaining({ day: "2026-11-27", lang: "en" }) })]);
     expect(calls[7]).toEqual(["/report/simple", expect.objectContaining({ body: expect.objectContaining({ lang: "hi" }) })]);
@@ -49,6 +53,10 @@ describe("engine endpoints", () => {
     expect(calls[14]).toEqual(["/places", expect.objectContaining({ query: { q: "mandi", limit: 10 } })]);
     expect(calls[15]).toEqual(["/report/kp", expect.objectContaining({ body: expect.objectContaining({ lang: "en" }) })]);
     expect(calls[16]).toEqual(["/report/kp/today", expect.objectContaining({ body: expect.objectContaining({ day: "2026-12-03" }) })]);
+    expect(calls[17]).toEqual(["/chart/details", expect.objectContaining({ body: expect.objectContaining({ lang: "en" }) })]);
+    expect(calls[18]).toEqual(["/dasha/systems", expect.objectContaining({ body: expect.objectContaining({ lang: "en" }) })]);
+    expect(calls[19]).toEqual(["/report/sarvatobhadra", expect.objectContaining({ body: expect.objectContaining({ day: "2026-12-03" }) })]);
+    expect(calls[20]).toEqual(["/report/lal-kitab/worksheet", expect.objectContaining({ body: expect.objectContaining({ houses: { Sun: 1, Moon: 4 } }) })]);
   });
 });
 

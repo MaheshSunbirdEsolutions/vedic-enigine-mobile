@@ -43,6 +43,9 @@ export type PlanetPos = {
   degree_in_sign: string;
   nakshatra: NakshatraPos;
   house: number;
+  chalit_house?: number;
+  chandra_house?: number;
+  speed?: number;
   vargas: Record<string, string>;
   retrograde: boolean;
   dignity: string;
@@ -58,7 +61,32 @@ export type Chart = {
   planets: Record<string, PlanetPos>;
   houses: HouseRow[];
   vargas: Record<string, { lagna: string; planets: Record<string, string> }>;
-  doshas: { manglik: { present: boolean }; kaal_sarp: { present: boolean } };
+  doshas: {
+    manglik: {
+      present: boolean;
+      raw_present?: boolean;
+      cancelled?: boolean;
+      cancellations?: string[];
+      from?: Record<string, { mars_house?: number; manglik?: boolean }>;
+      note?: string;
+    };
+    kaal_sarp: {
+      present: boolean;
+      raw_present?: boolean;
+      cancelled?: boolean;
+      cancellations?: string[];
+      type?: string;
+      type_hi?: string;
+      direction?: string;
+      note?: string;
+    };
+  };
+  chalit?: Record<string, unknown>;
+  ashtakavarga?: Record<string, unknown>;
+  bhav_madhya_aspects?: unknown[];
+  friendship?: Record<string, unknown>;
+  jaimini?: Record<string, unknown>;
+  bala?: Record<string, unknown>;
 };
 
 // ---------- dasha ----------
@@ -106,14 +134,94 @@ export type Panchang = {
 };
 export type PanchangRequest = { day: string; tz: string; lat: number; lon: number };
 
+// ---------- extended chart details & dasha systems ----------
+export type DashaSystemsRequest = Birth & { lang?: Lang; at?: string };
+export type ChartDetailsResponse = {
+  western?: Record<string, unknown>;
+  upagraha?: Record<string, unknown>;
+  transit_today?: Record<string, unknown>;
+  chara?: Record<string, unknown>;
+  yogini?: Record<string, unknown>;
+  lalkitab?: Record<string, unknown>;
+  kp_cusp_aspects?: unknown[];
+  bala?: Record<string, unknown>;
+};
+export type DashaSystemsResponse = {
+  chara: Record<string, unknown>;
+  yogini: Record<string, unknown>;
+  lal_kitab: Record<string, unknown>;
+};
+
+export type SarvatobhadraReport = {
+  as_of: string;
+  native: {
+    nakshatra: { name: string; pada?: number; index?: number };
+    rashi: { sign: string; index?: number };
+    akshara: { syllable_en: string; syllable_hi: string; letter_en: string; letter_hi: string };
+    tithi: { number?: number; name: string; group_en: string; group_hi: string };
+    vara: { name?: string; name_en: string; name_hi: string; lord?: string };
+  };
+  grid: {
+    size: number;
+    cells: {
+      row: number;
+      col: number;
+      kind: string;
+      label_en: string;
+      label_hi: string;
+      sign?: string;
+      nakshatra?: string;
+      highlight_native?: boolean;
+      [k: string]: unknown;
+    }[];
+  };
+  transit?: Record<string, unknown>;
+  natal?: Record<string, unknown>;
+  [k: string]: unknown;
+};
+
+export type LkWorksheetRequest = { houses: Record<string, number>; lang: Lang };
+export type LkWorksheetResponse = {
+  planets: Record<string, unknown>[];
+  bhav_names?: Record<string | number, Record<string, unknown>>;
+  [k: string]: unknown;
+};
+
 // ---------- matching ----------
-export type Koota = { score: number; max: number; groom?: string; bride?: string; simplified?: boolean };
+export type Koota = {
+  score: number;
+  max: number;
+  raw_score?: number;
+  cancelled?: boolean;
+  groom?: string;
+  bride?: string;
+  simplified?: boolean;
+  note?: string;
+};
 export type MatchResult = {
   total: number;
+  raw_total?: number;
   max: number;
   kootas: Record<string, Koota>;
-  doshas: { nadi_dosha: boolean; bhakoot_dosha: boolean };
-  manglik: { groom: boolean; bride: boolean };
+  doshas: {
+    nadi_dosha: boolean;
+    bhakoot_dosha: boolean;
+    nadi_cancelled?: boolean;
+    bhakoot_cancelled?: boolean;
+    nadi_cancellations?: string[];
+    bhakoot_cancellations?: string[];
+  };
+  manglik: {
+    groom: boolean;
+    bride: boolean;
+    compatible?: boolean;
+    mutual_cancellation?: boolean;
+    status?: string;
+    reason_en?: string;
+    reason_hi?: string;
+    groom_detail?: Record<string, unknown>;
+    bride_detail?: Record<string, unknown>;
+  };
   note?: string;
 };
 
@@ -134,7 +242,7 @@ export type SimpleReport = {
   sections: SimpleSection[];
   closing: string;
 };
-export type ReportRequest = Birth & { lang: Lang; year?: number; day?: string; at?: string };
+export type ReportRequest = Birth & { name?: string; lang: Lang; year?: number; day?: string; at?: string };
 
 // ---------- horoscope & daily report ----------
 export type DailyHoroscopeRequest = { day?: string; tz?: string; lat?: number; lon?: number; lang: Lang };

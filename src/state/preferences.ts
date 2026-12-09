@@ -10,7 +10,7 @@ import { env } from "@/config/env";
 import type { ColorPreference } from "@/theme";
 import type { Lang } from "@/types/api";
 
-export type ChartStyle = "north" | "south";
+export type ChartStyle = "north" | "south" | "east";
 
 export type PreferencesState = {
   lang: Lang;

@@ -65,15 +65,24 @@ describe("KpTab", () => {
     expect(screen.getByTestId("kp-section-four_step")).toBeTruthy();
     expect(screen.getAllByText("Step 1:").length).toBe(9);
 
+    await fireEvent.press(screen.getByTestId("kp-sub-planets"));
+    expect(screen.getByTestId("kp-cusp-chart")).toBeTruthy();
+
     await fireEvent.press(screen.getByTestId("kp-sub-interlinks"));
     expect(screen.getByTestId("kp-section-interlinks")).toBeTruthy();
+    expect(screen.getByTestId("kp-interlink-mode-both")).toBeTruthy();
     expect(screen.getByText("Cuspal Interlink (SUB)")).toBeTruthy();
     expect(screen.getByText("Cuspal Interlink (SUB - SUB)")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("kp-interlink-mode-sub"));
+    expect(screen.queryByText("Cuspal Interlink (SUB - SUB)")).toBeNull();
 
     await fireEvent.press(screen.getByTestId("kp-sub-nadi"));
     expect(screen.getByTestId("kp-section-nadi")).toBeTruthy();
+    expect(screen.getByTestId("kp-nadi-mode-both")).toBeTruthy();
     expect(screen.getByText("Nakshatra Nadi (View 1)")).toBeTruthy();
     expect(screen.getByText("Signification View 2")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("kp-nadi-mode-view1"));
+    expect(screen.queryByText("Signification View 2")).toBeNull();
 
     await fireEvent.press(screen.getByTestId("kp-sub-aspects"));
     expect(screen.getByTestId("kp-section-aspects")).toBeTruthy();
@@ -81,6 +90,8 @@ describe("KpTab", () => {
 
     await fireEvent.press(screen.getByTestId("kp-sub-today"));
     expect(screen.getByTestId("kp-section-today")).toBeTruthy();
+    expect(screen.getByTestId("kp-today-time")).toBeTruthy();
+    expect(screen.getByTestId("kp-today-now")).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("kp-today-date"), "2026-12-10");
     await waitFor(() =>
       expect(mockApi.reports.kpToday).toHaveBeenCalledWith(expect.objectContaining({ day: "2026-12-10", lang: "en" }), expect.anything()),
@@ -97,6 +108,6 @@ describe("KpTab", () => {
   it("renders KP headings in Hindi", async () => {
     await renderWithProviders(<KpTab kundli={K} />, { lang: "hi" });
     expect(await screen.findByText("कृष्णमूर्ति पद्धति")).toBeTruthy();
-    expect(screen.getByText("केपी ग्रह")).toBeTruthy();
+    expect(await screen.findByText("केपी ग्रह")).toBeTruthy();
   });
 });

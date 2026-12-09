@@ -31,7 +31,7 @@ type SignProfile = {
   tatva: Bi;
 };
 
-const SIGN_PROFILES: Record<string, SignProfile> = {
+export const SIGN_PROFILES: Record<string, SignProfile> = {
   Aries: {
     element: { en: "Fire", hi: "अग्नि" },
     quality: { en: "Movable (Chara)", hi: "चर" },
@@ -272,7 +272,7 @@ type PlanetGemInfo = {
   mantra: string;
 };
 
-const PLANET_GEM: Record<string, PlanetGemInfo> = {
+export const PLANET_GEM: Record<string, PlanetGemInfo> = {
   Sun: {
     stone: { en: "Ruby (Manikya)", hi: "माणिक्य" },
     sub: { en: "Red Garnet / Sunstone", hi: "तामड़ा / सनस्टोन" },

@@ -15,6 +15,8 @@ describe("preferences", () => {
     usePreferences.getState().setLang("hi");
     usePreferences.getState().setChartStyle("south");
     expect(usePreferences.getState()).toMatchObject({ lang: "hi", chartStyle: "south" });
+    usePreferences.getState().setChartStyle("east");
+    expect(usePreferences.getState()).toMatchObject({ lang: "hi", chartStyle: "east" });
   });
   it("toggles and updates daily horoscope reminder preferences", () => {
     expect(usePreferences.getState()).toMatchObject({

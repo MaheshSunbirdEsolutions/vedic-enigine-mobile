@@ -3,9 +3,10 @@
  * Pure functions, no React — tested directly in unit tests.
  */
 import type { Translator } from "@/i18n/translate";
+import type { ChartStyle } from "@/state/preferences";
 import type { Chart, Kundli, Lang, SimpleReport } from "@/types/api";
 import { labelsBySign, SHODASHVARGA_CHARTS, SIGNS } from "./chart";
-import { labelPositions, NORTH_LINES, NORTH_PLANET_ANCHOR, NORTH_SIGN_ANCHOR } from "./chartGeometry";
+import { EAST_CELLS, labelPositions, NORTH_LINES, NORTH_PLANET_ANCHOR, NORTH_SIGN_ANCHOR, SOUTH_CELL } from "./chartGeometry";
 import { describeBirth } from "./birth";
 import { formatDate, humanize } from "./format";
 import type { BabyNamesReportData } from "./babyNames";
@@ -14,11 +15,13 @@ import { computeLalKitabMonths } from "./lalKitabMonths";
 import { analyzeLalKitabTeva } from "./lalKitabTeva";
 import type { NumerologyReportData } from "./numerology";
 import type { GeneralPredictionsData } from "./predictionsCalculators";
+import { createStandaloneFormatters } from "./standaloneReportHtml";
 
 export type ReportExportKey =
   | "simple" | "daily" | "transits" | "predictions" | "lifepred" | "yearpred" | "issues" | "wrong" | "full"
   | "life" | "varsh" | "lk" | "nak" | "tirtha" | "bhrigu" | "kp" | "numerology" | "babynames"
-  | "ishtdevata" | "healthindex" | "calculators";
+  | "ishtdevata" | "healthindex" | "calculators" | "ascendant" | "moonsign" | "love" | "career"
+  | "nature" | "keypoints" | "planets" | "parihara" | "brihat";
 
 type Json = any;
 
@@ -30,6 +33,7 @@ export type BuildReportHtmlParams = {
   translator: Translator;
   chart?: Chart;
   year?: number;
+  chartStyle?: ChartStyle;
 };
 
 const esc = (v: unknown): string =>
@@ -97,6 +101,59 @@ function northChartSvg(caption: string, lagna: number, planets: Record<string, n
     <text x="200" y="62" font-size="11" font-weight="700" fill="#c2571a" text-anchor="middle">${esc(tr.t("asc"))}</text>
     ${items}
   </svg></div>`;
+}
+
+function southChartSvg(caption: string, lagna: number, planets: Record<string, number>, tr: Translator): string {
+  const bySign = labelsBySign(planets, tr.abbr);
+  const items = Object.entries(SOUTH_CELL)
+    .map(([sg, [c, r]]) => {
+      const s = Number(sg), x = c * 100, y = r * 100, labels = bySign[s] ?? [];
+      const signText = tr.T(SIGNS[s]).slice(0, 3);
+      return `<rect x="${x}" y="${y}" width="100" height="100" fill="${s === lagna ? "#fbeadf" : "none"}" stroke="#c9b9a6" />
+        <text x="${x + 6}" y="${y + 14}" font-size="10.5" fill="#8b735b">${esc(signText)}</text>
+        ${s === lagna ? `<text x="${x + 94}" y="${y + 14}" font-size="10.5" font-weight="700" fill="#c2571a" text-anchor="end">${esc(tr.t("asc"))}</text>` : ""}
+        ${labels
+          .map((l, k) => `<text x="${x + 50 + (labels.length > 1 ? (k % 2 ? 22 : -22) : 0)}" y="${y + 42 + Math.floor(k / 2) * 17}" font-size="13" font-weight="600" fill="#2b2420" text-anchor="middle">${esc(l)}</text>`)
+          .join("")}`;
+    })
+    .join("");
+
+  return `<div class="chart-card"><div class="chart-cap">${esc(caption)}</div><svg viewBox="-2 -2 404 404" width="220" height="220" xmlns="http://www.w3.org/2000/svg">
+    <rect x="0" y="0" width="400" height="400" fill="#fffdf9" stroke="#c9b9a6" stroke-width="2" />
+    ${items}
+  </svg></div>`;
+}
+
+function eastChartSvg(caption: string, lagna: number, planets: Record<string, number>, tr: Translator): string {
+  const bySign = labelsBySign(planets, tr.abbr);
+  const items = Object.entries(EAST_CELLS)
+    .map(([sg, cell]) => {
+      const s = Number(sg), labels = bySign[s] ?? [];
+      const signText = tr.T(SIGNS[s]).slice(0, 3);
+      const pts = labelPositions(cell.planetAnchor, labels.length, cell.triangle ? 13 : 15, cell.triangle ? 15 : 18);
+      return `<path d="${cell.path}" fill="${s === lagna ? "#fbeadf" : "none"}" stroke="#c9b9a6" />
+        <text x="${cell.signAnchor[0]}" y="${cell.signAnchor[1]}" font-size="10" fill="#8b735b" text-anchor="${cell.signAlign}">${esc(signText)}</text>
+        ${s === lagna ? `<text x="${cell.ascAnchor[0]}" y="${cell.ascAnchor[1]}" font-size="10" font-weight="700" fill="#c2571a" text-anchor="${cell.ascAlign}">${esc(tr.t("asc"))}</text>` : ""}
+        ${pts.map(([px, py], k) => `<text x="${px}" y="${py + 4}" font-size="${cell.triangle ? 12 : 13}" font-weight="600" fill="#2b2420" text-anchor="middle">${esc(labels[k])}</text>`).join("")}`;
+    })
+    .join("");
+
+  return `<div class="chart-card"><div class="chart-cap">${esc(caption)}</div><svg viewBox="-2 -2 404 404" width="220" height="220" xmlns="http://www.w3.org/2000/svg">
+    <rect x="0" y="0" width="400" height="400" fill="#fffdf9" stroke="#c9b9a6" stroke-width="2" />
+    ${items}
+  </svg></div>`;
+}
+
+function chartSvg(
+  caption: string,
+  lagna: number,
+  planets: Record<string, number>,
+  tr: Translator,
+  style: ChartStyle = "north",
+): string {
+  if (style === "south") return southChartSvg(caption, lagna, planets, tr);
+  if (style === "east") return eastChartSvg(caption, lagna, planets, tr);
+  return northChartSvg(caption, lagna, planets, tr);
 }
 
 function placementHtml(pl: Json, tr: Translator): string {
@@ -401,7 +458,7 @@ function doshaBody(r: Json, tr: Translator): string {
     ${bad.length ? `${h2(`${tr.t("cat_dosha")} / ${tr.t("cat_yoga")}`)}${bad.map((f: Json) => `<div class="card"><strong>${esc(f.name)}</strong>${p(f.text)}${note(`${tr.t("source")}: ${f.source}`)}</div>`).join("")}` : ""}`;
 }
 
-function fullBody(r: Json, tr: Translator): string {
+function fullBody(r: Json, tr: Translator, style: ChartStyle = "north"): string {
   const c = r.chart, j = r.jaimini, av = r.ashtakavarga;
   const vmap = (D: string) => Object.fromEntries(Object.entries<Json>(c.vargas[D].planets).map(([k, s]) => [k, SIGNS.indexOf(s)]));
   const d1 = Object.fromEntries(Object.entries<Json>(c.planets).map(([k, v]) => [k, v.sign_index - 1]));
@@ -411,7 +468,7 @@ function fullBody(r: Json, tr: Translator): string {
       const key = `varga_${D.toLowerCase()}`;
       const name = tr.t(key);
       const caption = name !== key ? `${D} · ${name}` : D;
-      return northChartSvg(caption, D === "D1" ? c.lagna.sign_index - 1 : SIGNS.indexOf(c.vargas[D].lagna), D === "D1" ? d1 : vmap(D), tr);
+      return chartSvg(caption, D === "D1" ? c.lagna.sign_index - 1 : SIGNS.indexOf(c.vargas[D].lagna), D === "D1" ? d1 : vmap(D), tr, style);
     })
     .join("")}</div>`;
   const planetRows = Object.entries<Json>(c.planets).map(([k, v]) => [
@@ -447,7 +504,7 @@ function lifeAreasBody(r: Json, tr: Translator): string {
     .join("")}${note(r.areas?.[0]?.source ?? "")}`;
 }
 
-function varshphalBody(r: Json, tr: Translator): string {
+function varshphalBody(r: Json, tr: Translator, style: ChartStyle = "north"): string {
   const tp = r.tithi_pravesha, tc = tp.chart;
   const d1 = Object.fromEntries(Object.entries<Json>(tc.planets).map(([k, v]) => [k, v.sign_index - 1]));
   const annualHouses = Object.fromEntries(Object.entries<number>(r.lal_kitab.varshphal.annual_houses).map(([k, h]) => [k, h - 1]));
@@ -461,8 +518,12 @@ function varshphalBody(r: Json, tr: Translator): string {
     { label: tr.t("hora_lord"), value: tr.T(tp.hora_lord) },
     { label: tr.t("lagna"), value: tr.T(tc.lagna.sign) },
   ])}
-  <div class="charts">${northChartSvg(tr.t("tp"), tc.lagna.sign_index - 1, d1, tr)}${northChartSvg(`${tr.t("lk_annual")} (${tr.t("year")} ${r.age})`, 0, annualHouses, tr)}</div>
+  <div class="charts">${chartSvg(tr.t("tp"), tc.lagna.sign_index - 1, d1, tr, style)}${northChartSvg(`${tr.t("lk_annual")} (${tr.t("year")} ${r.age})`, 0, annualHouses, tr)}</div>
   ${table([tr.t("graha"), `${tr.t("house")} (TP)`, tr.t("bhav"), tr.t("sign"), tr.t("dignity"), tr.t("meaning")], rows)}
+  ${r.tajika ? `${h3("Tajika Varsha")}${statsGrid([
+    { label: "Varshesha", value: tr.T(r.tajika.varshesha ?? "—") },
+    ...(r.tajika.muntha ? [{ label: tr.t("muntha"), value: `${tr.T(r.tajika.muntha.sign)} (H${r.tajika.muntha.house ?? ""})` }] : []),
+  ])}` : ""}
   ${h3(tr.t("lk_annual"))}${lkRowsHtml(r.lal_kitab.planets, true, tr)}`;
 }
 
@@ -769,7 +830,101 @@ function bhriguBody(r: Json, tr: Translator): string {
 }
 
 function numerologyBody(data: Json, tr: Translator): string {
-  const r = data as NumerologyReportData;
+  const splitArr = (v: unknown) =>
+    Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(/,|।|·/).map((s) => s.trim()).filter(Boolean) : [];
+  const toDigit = (v: unknown): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 =>
+    (Math.max(1, Math.min(9, Number(v) || 1)) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9);
+  const r: NumerologyReportData = "keyDetails" in data && data.keyDetails
+    ? (data as NumerologyReportData)
+    : (() => {
+        const kd0 = (data.key_details ?? {}) as Json;
+        const rad = (data.radical ?? {}) as Json;
+        const dest = (data.destiny ?? {}) as Json;
+        const na0 = (data.name_analysis ?? {}) as Json;
+        const apt0 = (data.auspicious_place_time ?? {}) as Json;
+        const hc0 = (data.health_career ?? {}) as Json;
+        const fr0 = (data.fasts_remedies ?? {}) as Json;
+        return {
+          lang: tr.lang,
+          keyDetails: {
+            name: String(kd0.name ?? data.name ?? "—"),
+            dob: String(kd0.dob ?? data.dob ?? "—"),
+            place: String(kd0.place ?? ""),
+            mulank: toDigit(kd0.radical_number ?? 1),
+            bhagyank: toDigit(kd0.destiny_number ?? 1),
+            namank: toDigit(kd0.name_number ?? na0.chaldean_number ?? 1),
+            chaldeanCompound: Number(kd0.name_compound ?? na0.chaldean_compound ?? 0),
+            pythagoreanNamank: toDigit(na0.pythagorean_number ?? 1),
+            pythagoreanCompound: Number(na0.pythagorean_compound ?? 0),
+            rulingPlanet: String(kd0.ruling_planet ?? ""),
+            destinyPlanet: String(kd0.destiny_planet ?? ""),
+            friendlyNumbers: Array.isArray(kd0.friendly_numbers) ? kd0.friendly_numbers : [],
+            neutralNumbers: Array.isArray(kd0.neutral_numbers) ? kd0.neutral_numbers : [],
+            enemyNumbers: Array.isArray(kd0.enemy_numbers) ? kd0.enemy_numbers : [],
+            luckyColors: splitArr(kd0.lucky_colors),
+            avoidColors: splitArr(kd0.avoid_colors),
+            luckyDays: splitArr(kd0.lucky_days),
+            luckyDates: Array.isArray(kd0.lucky_dates) ? kd0.lucky_dates : [],
+            luckyGem: String(kd0.lucky_gem ?? "—"),
+            luckyMetal: String(kd0.lucky_metal ?? "—"),
+            luckyDirection: String(kd0.direction ?? "—"),
+            deity: String(kd0.deity ?? "—"),
+          },
+          radical: {
+            number: toDigit(rad.number ?? kd0.radical_number ?? 1),
+            dayCompound: Number(rad.number ?? 1),
+            planet: String(rad.planet ?? ""),
+            summary: String(rad.summary ?? ""),
+            strengths: Array.isArray(rad.points) ? rad.points : [],
+            cautions: [],
+          },
+          destiny: {
+            number: toDigit(dest.number ?? kd0.destiny_number ?? 1),
+            dateCompound: Number(dest.number ?? 1),
+            planet: String(dest.planet ?? ""),
+            summary: String(dest.summary ?? dest.synergy_with_radical ?? ""),
+            mulankSynergy: String(dest.compatibility?.label ?? ""),
+            mulankSynergyTone: "mixed",
+          },
+          nameAnalysis: {
+            name: String(na0.clean_name ?? data.name ?? "—"),
+            breakdown: [],
+            chaldeanCompound: Number(na0.chaldean_compound ?? 0),
+            chaldeanSingle: toDigit(na0.chaldean_number ?? 1),
+            pythagoreanCompound: Number(na0.pythagorean_compound ?? 0),
+            pythagoreanSingle: toDigit(na0.pythagorean_number ?? 1),
+            planet: String(na0.planet ?? ""),
+            verdictWithRadical: String(na0.vs_radical?.label ?? "—"),
+            verdictWithRadicalTone: "mixed",
+            verdictWithDestiny: String(na0.vs_destiny?.label ?? "—"),
+            verdictWithDestinyTone: "mixed",
+            overallTone: "mixed",
+            guidance: String(na0.verdict ?? ""),
+          },
+          auspiciousPlaceTime: {
+            directions: String(apt0.direction ?? "—"),
+            places: splitArr(apt0.places),
+            bestTimeOfDay: String(apt0.times ?? "—"),
+            luckyDates: Array.isArray(apt0.lucky_dates) ? apt0.lucky_dates : [],
+            favourableDays: splitArr(apt0.lucky_days),
+            favourableMonths: [],
+          },
+          healthCareer: {
+            healthRisks: splitArr(hc0.health),
+            healthAdvice: splitArr(hc0.destiny_career),
+            careerFields: splitArr(hc0.career),
+            workStyle: String(hc0.destiny_career ?? ""),
+          },
+          fastsRemedies: {
+            fastDay: String(fr0.fast ?? "—"),
+            fastPractice: String(fr0.fast ?? ""),
+            deity: String(fr0.deity ?? "—"),
+            mantra: String(fr0.mantra ?? "—"),
+            charities: Array.isArray(fr0.remedies) ? fr0.remedies : [],
+            remedies: Array.isArray(fr0.remedies) ? fr0.remedies : [],
+          },
+        };
+      })();
   const kd = r.keyDetails;
   const na = r.nameAnalysis;
   const apt = r.auspiciousPlaceTime;
@@ -871,14 +1026,14 @@ function predictionsBody(data: Json, tr: Translator): string {
   ${h2(tr.t("pred_gem_guide"))}<div class="card">${labelLine(tr.t("pred_life_stone"), r.lifeStone.name)}${labelLine(tr.t("pred_sub_stone"), r.lifeStone.sub)}${labelLine(tr.t("pred_rudraksha"), r.lifeStone.rudraksha)}${labelLine(tr.t("pred_wearing"), `${r.lifeStone.metal} · ${r.lifeStone.finger} · ${r.lifeStone.day}`)}${labelLine(tr.t("num_mantra"), r.lifeStone.mantra)}</div>`;
 }
 
-function transitsBody(r: Json, tr: Translator): string {
+function transitsBody(r: Json, tr: Translator, style: ChartStyle = "north"): string {
   const planets = Object.fromEntries(
     ((r.transits ?? []) as Json[])
       .map((x) => [x.planet, SIGNS.indexOf(x.sign)] as const)
       .filter(([, i]) => i >= 0),
   );
   const moonIdx = Math.max(0, SIGNS.indexOf(r.chandrabala?.moon_sign ?? "Aries"));
-  const chartsHtml = `<div class="charts">${northChartSvg(tr.t("transit_rashi_chart"), 0, planets, tr)}${northChartSvg(tr.t("transit_moon_chart"), moonIdx, planets, tr)}</div>`;
+  const chartsHtml = `<div class="charts">${chartSvg(tr.t("transit_rashi_chart"), 0, planets, tr, style)}${chartSvg(tr.t("transit_moon_chart"), moonIdx, planets, tr, style)}</div>`;
   return `${chartsHtml}${dailyBody(r, tr)}`;
 }
 
@@ -910,7 +1065,43 @@ function calculatorsBody(r: Json, tr: Translator): string {
 }
 
 function babyNamesBody(data: Json, tr: Translator): string {
-  const r = data as BabyNamesReportData;
+  const toDigit = (v: unknown): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 =>
+    (Math.max(1, Math.min(9, Number(v) || 1)) as 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9);
+  const padas = Array.isArray(data.padas) ? (data.padas as Json[]).map((pRow: Json) => String(pRow.syllable ?? "")) : [];
+  const p0 = String(data.birth_syllable ?? "—");
+  const allPadaSyllables: [string, string, string, string] = [padas[0] ?? p0, padas[1] ?? p0, padas[2] ?? p0, padas[3] ?? p0];
+  const avk = (data.avakhada ?? {}) as Json;
+  const r: BabyNamesReportData = "suggestions" in data && Array.isArray(data.suggestions)
+    ? (data as BabyNamesReportData)
+    : {
+        nakshatra: String(data.nakshatra ?? "—"),
+        pada: Number(data.pada ?? 1),
+        moonSign: String(data.rashi ?? "—"),
+        gana: String(avk.gana ?? "—"),
+        nadi: String(avk.nadi ?? "—"),
+        yoni: String(avk.yoni ?? "—"),
+        varna: String(avk.varna ?? "—"),
+        paya: String(avk.paya ?? "—"),
+        primarySyllable: p0,
+        allPadaSyllables,
+        mulank: toDigit(data.mulank ?? 1),
+        bhagyank: toDigit(data.bhagyank ?? 1),
+        suggestions: Array.isArray(data.names)
+          ? data.names.map((n: Json) => ({
+              nameEn: String(n.name ?? ""),
+              nameHi: String(n.name_hi ?? n.name ?? ""),
+              gender: (n.gender === "girl" ? "girl" : "boy") as "boy" | "girl",
+              syllable: String(n.syllable ?? ""),
+              meaningEn: String(n.meaning ?? ""),
+              meaningHi: String(n.meaning_hi ?? n.meaning ?? ""),
+              matchesBirthPada: !!n.matches_birth_pada,
+              chaldeanSingle: toDigit(n.chaldean_single ?? 1),
+              chaldeanCompound: Number(n.chaldean_compound ?? 1),
+              harmonyTone: "mixed" as const,
+              harmonyLabel: String(n.harmony_label ?? "—"),
+            }))
+          : [],
+      };
   return `${statsGrid([
     { label: tr.t("baby_birth_pada"), value: `${tr.T(r.nakshatra)} (${r.pada})` },
     { label: tr.t("baby_primary_syllable"), value: r.primarySyllable },
@@ -930,7 +1121,28 @@ function babyNamesBody(data: Json, tr: Translator): string {
 }
 
 function ishtDevataBody(data: Json, tr: Translator): string {
-  const r = data as IshtDevataResult;
+  const r: IshtDevataResult = "deity" in data
+    ? (data as IshtDevataResult)
+    : {
+        atmakaraka: String(typeof data.atmakaraka === "string" ? data.atmakaraka : data.atmakaraka?.planet ?? "—"),
+        karakamsaSign: String(data.karakamsa_sign ?? "—"),
+        twelfthSign: String(data.ishta?.sign ?? "—"),
+        twelfthOccupantsD9: [],
+        twelfthLord: String(data.ishta?.planet ?? "—"),
+        primaryPlanet: String(data.ishta?.planet ?? "—"),
+        deity: String(tr.lang === "hi" ? (data.ishta?.deity_hi ?? data.ishta?.deity ?? "—") : (data.ishta?.deity ?? "—")),
+        ruleBasis: String(data.ishta?.rule ?? ""),
+        avatar: String(data.ishta?.form ?? "—"),
+        mantra: String(data.ishta?.mantra ?? "—"),
+        stotra: String(data.ishta?.stotra ?? "—"),
+        worshipDay: String(data.ishta?.day ?? "—"),
+        offering: String(data.ishta?.offering ?? "—"),
+        guidance: String(data.ishta?.guidance ?? ""),
+        palanPlanet: String(data.palana?.planet ?? "—"),
+        palanDeity: String(data.palana?.deity ?? "—"),
+        guruPlanet: String(data.dharma?.planet ?? "—"),
+        guruDeity: String(data.dharma?.deity ?? "—"),
+      };
   return `${statsGrid([
     { label: tr.t("atmakaraka"), value: tr.T(r.atmakaraka) },
     { label: tr.t("karakamsa_lagna"), value: tr.T(r.karakamsaSign) },
@@ -952,7 +1164,28 @@ function ishtDevataBody(data: Json, tr: Translator): string {
 }
 
 function healthIndexBody(data: Json, tr: Translator): string {
-  const r = data as HealthIndexResult;
+  const r: HealthIndexResult = "score" in data
+    ? (data as HealthIndexResult)
+    : {
+        score: Number(data.overall_score ?? 70),
+        grade: String(data.tier_label ?? data.tier ?? "Good"),
+        tone: "good",
+        prakriti: String(data.tridosha?.dominant ?? "—"),
+        summary: String(data.dasha_health_note ?? ""),
+        pillars: Array.isArray(data.pillars)
+          ? data.pillars.map((pl: Json) => ({
+              id: String(pl.id ?? pl.name ?? ""),
+              label: String(pl.name ?? ""),
+              score: Number(pl.score ?? 70),
+              tone: "neutral" as const,
+              detail: String(pl.note ?? ""),
+            }))
+          : [],
+        watchAreas: Array.isArray(data.health_watch)
+          ? data.health_watch.map((w: Json) => (typeof w === "string" ? w : `${w.nakshatra ?? ""}: ${w.watch ?? w.parts ?? ""}`))
+          : [],
+        dailyHabits: data.dasha_health_note ? [String(data.dasha_health_note)] : [],
+      };
   return `${statsGrid([
     { label: tr.t("health_vitality_score"), value: `${r.score}/100` },
     { label: tr.t("rating"), value: r.grade },
@@ -965,7 +1198,7 @@ function healthIndexBody(data: Json, tr: Translator): string {
   ${h2(tr.t("health_daily_habits"))}${bullets(r.dailyHabits)}${note(tr.t("health_disclaimer"))}`;
 }
 
-const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator) => string> = {
+const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator, style?: ChartStyle) => string> = {
   simple: simpleBody,
   daily: dailyBody,
   transits: transitsBody,
@@ -987,15 +1220,19 @@ const FORMATTERS: Record<ReportExportKey, (data: Json, tr: Translator) => string
   ishtdevata: ishtDevataBody,
   healthindex: healthIndexBody,
   calculators: calculatorsBody,
+  ...createStandaloneFormatters({
+    esc, tag, h2, h3, p, note, labelLine, bullets, table, statsGrid, northChartSvg, chartSvg,
+    renderSection: (subKey, subData, subTr) => FORMATTERS[subKey](subData, subTr),
+  }),
 };
 
 /** Generates a complete HTML document for printing or PDF export of one report sub-tab. */
-export function buildReportHtml({ key, title, kundli, data, translator: tr, chart, year }: BuildReportHtmlParams): string {
+export function buildReportHtml({ key, title, kundli, data, translator: tr, chart, year, chartStyle = "north" }: BuildReportHtmlParams): string {
   const fullTitle = key === "varsh" && (data as Json)?.year ? `${title} ${(data as Json).year}` : key === "yearpred" && year ? `${title} ${year}` : title;
   const chartMeta = chart
     ? `${tr.t("lagna")}: ${tr.T(chart.lagna.sign)} · ${tr.t("moon_sign")}: ${tr.T(chart.planets.Moon.sign)} · ${tr.t("nakshatra")}: ${tr.T(chart.planets.Moon.nakshatra.name)}`
     : "";
-  const body = FORMATTERS[key](data, tr);
+  const body = FORMATTERS[key](data, tr, chartStyle);
 
   return `<!DOCTYPE html>
 <html lang="${esc(tr.lang)}">
@@ -1042,6 +1279,10 @@ export function buildReportHtml({ key, title, kundli, data, translator: tr, char
     th, td { border: 1px solid #e8e0d6; padding: 6px 8px; text-align: left; vertical-align: top; }
     th { background: #faf7f2; font-weight: 600; color: #7a6f66; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+    .page-break { page-break-before: always; break-before: page; }
+    .cover-card { border: 2px solid #c2571a; border-radius: 10px; padding: 14px 16px; background: #fffaf3; margin-bottom: 12px; }
+    .compact-tbl { font-size: 10.5px; }
+    .compact-tbl th, .compact-tbl td { padding: 3.5px 5px; }
   </style>
 </head>
 <body>

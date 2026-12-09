@@ -124,7 +124,7 @@ export function KundliView({ initial }: { initial: Kundli }) {
               <QueryView query={interp} skeleton={<SkeletonCards count={4} />}>{(d) => <InterpretationTab data={d} />}</QueryView>
             ) : (
               <QueryView query={bundle} skeleton={<SkeletonChart />}>
-                {(d) => tab === "chart" ? <ChartTab chart={d.chart} kundli={k} dasha={d.dasha} birthIso={k.datetime_local} /> : tab === "dasha" ? <DashaTab dasha={d.dasha} chart={d.chart} birthIso={k.datetime_local} /> : <SadeSatiTab data={d.sade} />}
+                {(d) => tab === "chart" ? <ChartTab chart={d.chart} kundli={k} dasha={d.dasha} birthIso={k.datetime_local} /> : tab === "dasha" ? <DashaTab dasha={d.dasha} chart={d.chart} kundli={k} birthIso={k.datetime_local} /> : <SadeSatiTab data={d.sade} />}
               </QueryView>
             )}
         </FadeSwitch>

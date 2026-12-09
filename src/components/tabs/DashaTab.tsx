@@ -4,9 +4,10 @@ import { Chip, Icon, SegmentedControl, Stat, StatRow, Text } from "@/components/
 import { buildCharDasha, buildLalKitabDasha, buildYoginiDasha, YOGINI_CYCLE } from "@/domain/altDashas";
 import { currentKeys, flattenDasha, formatDuration, toggleKey, type DashaRow } from "@/domain/dasha";
 import { formatDate } from "@/domain/format";
+import { useDashaSystems } from "@/hooks/useAstro";
 import { useI18n } from "@/i18n/I18nProvider";
 import { makeStyles, radius, spacing, useTheme } from "@/theme";
-import type { Chart, Dasha } from "@/types/api";
+import type { Chart, Dasha, DashaSystemsResponse, Kundli } from "@/types/api";
 
 export type DashaSystem = "vimshottari" | "char" | "yogini" | "lalkitab";
 export type DashaFilter = "all" | "running" | "md";
@@ -74,15 +75,22 @@ export const DashaTreeView = memo(function DashaTreeView({
     setLocalExpanded((prev) => toggleKey(prev ?? runningSet, key));
   };
 
-  const levelNames = [t("dasha_md_label"), t("dasha_ad_label"), t("dasha_pd_label")];
-  const currentChain = dasha.current.map((lord, idx) => `${levelNames[idx] ?? ""}: ${displayName(lord)}`).join("  ·  ") || "—";
+  const levelNames = [
+    t("dasha_md_label"),
+    t("dasha_ad_label"),
+    t("dasha_pd_label"),
+    t("dasha_sd_label") || "SD",
+  ];
+  const currentChain = (dasha?.current ?? []).map((lord, idx) => `${levelNames[idx] ?? ""}: ${displayName(lord)}`).join("  ·  ") || "—";
+  const birthLord = dasha?.birth_dasha?.lord ? displayName(dasha.birth_dasha.lord) : "—";
+  const birthBal = dasha?.birth_dasha?.balance_years != null ? dasha.birth_dasha.balance_years.toFixed(2) : "—";
 
   return (
     <>
       <StatRow>
         <Stat
           label={t("birth_dasha")}
-          value={`${displayName(dasha.birth_dasha.lord)} · ${dasha.birth_dasha.balance_years.toFixed(2)} ${t("yrs_left")}`}
+          value={`${birthLord} · ${birthBal} ${t("yrs_left")}`}
         />
         <Stat label={t("running_now")} value={currentChain} />
       </StatRow>
@@ -121,17 +129,31 @@ export const DashaTreeView = memo(function DashaTreeView({
                   color={r.current ? theme.colors.accent : theme.colors.muted}
                 />
               ) : null}
-              <Text style={[styles.lord, r.level === 3 && styles.muted, r.level === 1 && styles.b]}>
+              <Text style={[styles.lord, (r.level === 3 || r.level === 4) && styles.muted, r.level === 1 && styles.b]}>
                 {label(r)}
               </Text>
             </View>
             <View style={styles.badges}>
+              {typeof r.meta?.natal_house === "number" && typeof r.meta?.annual_house === "number" && (
+                <Chip tone="neutral" label={`H${r.meta.natal_house}→H${r.meta.annual_house}`} />
+              )}
+              {r.meta?.in_pakka_ghar === true && (
+                <Chip tone="good" label="Pakka" />
+              )}
               {r.current ? <Chip tone="good" label={t("dasha_active")} /> : null}
-              <Chip tone={r.level === 1 ? "accent" : "neutral"} label={t(`dasha_level_${r.level}`)} />
+              <Chip
+                tone={r.level === 1 ? "accent" : "neutral"}
+                label={r.level === 4 ? (t("dasha_level_4") || "SD") : t(`dasha_level_${r.level}`)}
+              />
             </View>
           </View>
           <View style={styles.rowMeta}>
-            <Text variant="small">{formatDate(r.start, lang)} → {formatDate(r.end, lang)}</Text>
+            <Text variant="small">
+              {formatDate(r.start, lang)} → {formatDate(r.end, lang)}
+              {typeof r.meta?.age_from === "number" && typeof r.meta?.age_to === "number"
+                ? ` · ${r.meta.age_from}–${r.meta.age_to}y`
+                : ""}
+            </Text>
             <Text variant="small" style={styles.dur}>{formatDuration(r.start, r.end, units)}</Text>
           </View>
         </Pressable>
@@ -140,26 +162,36 @@ export const DashaTreeView = memo(function DashaTreeView({
   );
 });
 
-/** Dasha tab: Vimshottari (MD → AD → PD), Char Dasha (Jaimini), Yogini Dasha, and Lal Kitab Dasha. */
-export function DashaTab({ dasha, chart, birthIso, now }: {
+/** Dasha tab: Vimshottari (MD → AD → PD → SD), Char Dasha (Jaimini), Yogini Dasha, and Lal Kitab Dasha. */
+export function DashaTab({ dasha, chart, kundli, dashaSystems, birthIso, now }: {
   dasha: Dasha;
   chart?: Chart;
+  kundli?: Kundli;
+  dashaSystems?: DashaSystemsResponse;
   birthIso?: string;
   now?: Date;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [system, setSystem] = useState<DashaSystem>("vimshottari");
   const [expandedBySystem, setExpandedBySystem] = useState<Partial<Record<DashaSystem, Set<string>>>>({});
+  const sysQuery = useDashaSystems(kundli ?? null, lang, !dashaSystems && !!kundli && system !== "vimshottari");
+  const apiSys = dashaSystems ?? sysQuery.data;
 
-  const effectiveBirth = birthIso ?? dasha.mahadashas[0]?.start ?? new Date().toISOString();
+  const effectiveBirth = birthIso ?? kundli?.datetime_local ?? dasha.mahadashas[0]?.start ?? new Date().toISOString();
   const moonLon = chart?.planets?.Moon?.longitude ?? (dasha as Dasha & { moon_longitude?: number }).moon_longitude;
 
   const datasets = useMemo<Record<DashaSystem, Dasha | null>>(() => ({
     vimshottari: dasha,
-    char: chart ? buildCharDasha(chart, effectiveBirth, now) : null,
-    yogini: moonLon !== undefined ? buildYoginiDasha(moonLon, effectiveBirth, now) : null,
-    lalkitab: buildLalKitabDasha(effectiveBirth, now),
-  }), [chart, dasha, effectiveBirth, moonLon, now]);
+    char: (apiSys?.chara as unknown as Dasha | undefined)?.mahadashas
+      ? (apiSys!.chara as unknown as Dasha)
+      : chart ? buildCharDasha(chart, effectiveBirth, now) : null,
+    yogini: (apiSys?.yogini as unknown as Dasha | undefined)?.mahadashas
+      ? (apiSys!.yogini as unknown as Dasha)
+      : moonLon !== undefined ? buildYoginiDasha(moonLon, effectiveBirth, now) : null,
+    lalkitab: (apiSys?.lal_kitab as unknown as Dasha | undefined)?.mahadashas
+      ? (apiSys!.lal_kitab as unknown as Dasha)
+      : buildLalKitabDasha(effectiveBirth, now),
+  }), [apiSys, chart, dasha, effectiveBirth, moonLon, now]);
 
   const availableSystems = useMemo(
     () => SYSTEMS.filter((s) => datasets[s.key] !== null),
@@ -216,6 +248,7 @@ const useStyles = makeStyles((t) => ({
   level1: {},
   level2: { marginLeft: 14, borderLeftWidth: 3, borderLeftColor: t.colors.accentSoft },
   level3: { marginLeft: 28, backgroundColor: t.colors.panel },
+  level4: { marginLeft: 40, backgroundColor: t.colors.fill },
   cur: { backgroundColor: t.colors.accentSoft, borderColor: t.colors.accent },
   rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.xs },
   rowTitleWrap: { flexDirection: "row", alignItems: "center", gap: 6, flex: 1 },
