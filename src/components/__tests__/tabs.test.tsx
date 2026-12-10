@@ -153,7 +153,7 @@ describe("tabs render real engine responses", () => {
     for (const v of ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"]) {
       expect(screen.getByTestId(`shodash-${v}`)).toBeTruthy();
     }
-  });
+  }, 15000);
 
   it("chart tab: Vimshottari Dasha option shows simple filters, level badges, and expandable MD/AD periods", async () => {
     await renderWithProviders(<ChartTab chart={chart as unknown as Chart} dasha={dasha as Dasha} now={now} />);

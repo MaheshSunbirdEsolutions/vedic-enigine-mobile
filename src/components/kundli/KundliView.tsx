@@ -112,7 +112,7 @@ export function KundliView({ initial }: { initial: Kundli }) {
           <Card><BirthForm initial={k} submitLabel={t("generate")} onSubmit={onEdit} onCancel={() => setEditing(false)} /></Card>
         </Animated.View>
       )}
-      <Animated.View layout={LinearTransition.springify().damping(20)}>
+      <View>
         <SegmentedControl<KundliTab> scroll testID="kundli-tab" value={tab} onChange={setTab}
           segments={KUNDLI_TABS.map((x) => ({ value: x, label: t(`tab_${x}`) }))} />
 
@@ -124,11 +124,11 @@ export function KundliView({ initial }: { initial: Kundli }) {
               <QueryView query={interp} skeleton={<SkeletonCards count={4} />}>{(d) => <InterpretationTab data={d} />}</QueryView>
             ) : (
               <QueryView query={bundle} skeleton={<SkeletonChart />}>
-                {(d) => tab === "chart" ? <ChartTab chart={d.chart} kundli={k} dasha={d.dasha} birthIso={k.datetime_local} /> : tab === "dasha" ? <DashaTab dasha={d.dasha} chart={d.chart} kundli={k} birthIso={k.datetime_local} /> : <SadeSatiTab data={d.sade} />}
+                {(d) => tab === "chart" ? <ChartTab chart={d.chart} kundli={k} dasha={d.dasha} birthIso={k.datetime_local} initialView="lagna_chandra" /> : tab === "dasha" ? <DashaTab dasha={d.dasha} chart={d.chart} kundli={k} birthIso={k.datetime_local} /> : <SadeSatiTab data={d.sade} />}
               </QueryView>
             )}
         </FadeSwitch>
-      </Animated.View>
+      </View>
     </Screen>
   );
 }

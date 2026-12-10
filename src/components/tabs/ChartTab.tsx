@@ -55,7 +55,7 @@ type ChartView =
   | "karakamsa_arudha";
 
 export function ChartTab({
-  chart, kundli, dasha, dailyReport, kpReport, chartDetails, sarvatobhadraReport, birthIso, now,
+  chart, kundli, dasha, dailyReport, kpReport, chartDetails, sarvatobhadraReport, birthIso, now, initialView = "all",
 }: {
   chart: Chart;
   kundli?: Kundli;
@@ -66,13 +66,14 @@ export function ChartTab({
   sarvatobhadraReport?: SarvatobhadraReport;
   birthIso?: string;
   now?: Date;
+  initialView?: ChartView;
 }) {
   const styles = useStyles();
   const theme = useTheme();
   const { t, T, abbr, lang } = useI18n();
   const style = usePreferences((s) => s.chartStyle);
   const setStyle = usePreferences((s) => s.setChartStyle);
-  const [view, setView] = useState<ChartView>("all");
+  const [view, setView] = useState<ChartView>(initialView);
   const [avPlanet, setAvPlanet] = useState<BavPlanet>("Sun");
   const needsDetails =
     !chartDetails &&
@@ -98,15 +99,17 @@ export function ChartTab({
   const jaiminiCharts = useMemo(() => computeJaiminiCharts(chart), [chart]);
   const effectiveBirth = birthIso ?? kundli?.datetime_local ?? dasha?.mahadashas[0]?.start ?? "2000-01-01T00:00:00";
   const charDasha = useMemo(() => {
+    if (view !== "all" && view !== "char") return null;
     const apiChara = details?.chara as { mahadashas?: Dasha["mahadashas"]; birth_dasha?: Dasha["birth_dasha"]; current?: string[] } | undefined;
     if (apiChara?.mahadashas?.length) return apiChara as Dasha;
     return buildCharDasha(chart, effectiveBirth, now);
-  }, [details?.chara, chart, effectiveBirth, now]);
+  }, [view, details?.chara, chart, effectiveBirth, now]);
   const yoginiDasha = useMemo(() => {
+    if (view !== "all" && view !== "yogini") return null;
     const apiYogini = details?.yogini as { mahadashas?: Dasha["mahadashas"]; birth_dasha?: Dasha["birth_dasha"]; current?: string[] } | undefined;
     if (apiYogini?.mahadashas?.length) return apiYogini as Dasha;
     return buildYoginiDasha(chart.planets.Moon?.longitude ?? 0, effectiveBirth, now);
-  }, [details?.yogini, chart.planets.Moon?.longitude, effectiveBirth, now]);
+  }, [view, details?.yogini, chart.planets.Moon?.longitude, effectiveBirth, now]);
   const western = useMemo(() => computeWesternSystem(chart), [chart]);
   const hasTransitSource = Boolean(dailyReport || kundli);
   const showTransit = hasTransitSource && (view === "all" || view === "transit");
@@ -128,18 +131,17 @@ export function ChartTab({
     () => labelsBySign(chalit.chartPlacements, abbr, retro, mark),
     [chalit.chartPlacements, abbr, retro, mark],
   );
-  const shodashItems = useMemo(
-    () =>
-      SHODASHVARGA_CHARTS.filter((v) => v === "D1" || Boolean(chart.vargas[v])).map((v) => {
-        const pl = placementsFor(chart, v);
-        return {
-          v,
-          lagna: pl.lagna,
-          bySign: labelsBySign(pl.planets, abbr, v === "D1" ? retro : {}, mark),
-        };
-      }),
-    [chart, abbr, retro, mark],
-  );
+  const shodashItems = useMemo(() => {
+    if (view !== "all" && view !== "shodashvarga") return [];
+    return SHODASHVARGA_CHARTS.filter((v) => v === "D1" || Boolean(chart.vargas[v])).map((v) => {
+      const pl = placementsFor(chart, v);
+      return {
+        v,
+        lagna: pl.lagna,
+        bySign: labelsBySign(pl.planets, abbr, v === "D1" ? retro : {}, mark),
+      };
+    });
+  }, [view, chart, abbr, retro, mark]);
   const moon = chart.planets.Moon;
   const ds = chart.doshas;
   const rows = useMemo<PlanetRow[]>(
@@ -382,27 +384,27 @@ export function ChartTab({
         ]} />
       <SegmentedControl testID="chart-view" value={view} onChange={setView} scroll
         segments={[
-          { value: "all", label: t("chart_all") },
+          // { value: "all", label: t("chart_all") },
           { value: "lagna_chandra", label: t("chart_lagna_chandra") },
-          { value: "d9", label: t("chart_d9") },
-          { value: "astro_sketch", label: t("chart_astro_sketch") },
-          { value: "ashtakavarga", label: t("chart_ashtakavarga") },
+          { value: "chalit", label: t("chart_chalit") },
           { value: "prastharashtakvarga", label: t("chart_prasthara") },
-          { value: "friendship", label: t("chart_friendship") },
-          { value: "shadbala", label: t("chart_shadbala") },
+          { value: "ashtakavarga", label: t("chart_ashtakavarga") },
           { value: "bhav_aspects", label: t("chart_bhav_aspects") },
+          ...(hasKpSource ? [{ value: "kp_aspects" as const, label: t("kp_cusp_aspects") }] : []),
           { value: "shodashvarga", label: t("chart_shodashvarga") },
+          { value: "friendship", label: t("chart_friendship") },
           ...(dasha ? [{ value: "vimshottari" as const, label: t("chart_vimshottari") }] : []),
+          { value: "shadbala", label: t("chart_shadbala") },
           { value: "char", label: t("dasha_char") },
           { value: "yogini", label: t("dasha_yogini") },
           { value: "western", label: t("chart_western") },
+          { value: "astro_sketch", label: t("chart_astro_sketch") },
           { value: "upagraha", label: t("chart_upagraha") },
           { value: "sarvatobhadra", label: t("chart_sarvatobhadra") },
-          { value: "chalit", label: t("chart_chalit") },
+          ...(hasTransitSource ? [{ value: "transit" as const, label: t("chart_transit_today") }] : []),
           { value: "lal_kitab", label: t("chart_lal_kitab") },
           { value: "karakamsa_arudha", label: t("chart_karakamsa_arudha") },
-          ...(hasKpSource ? [{ value: "kp_aspects" as const, label: t("kp_cusp_aspects") }] : []),
-          ...(hasTransitSource ? [{ value: "transit" as const, label: t("chart_transit_today") }] : []),
+          { value: "d9", label: t("chart_d9") },
         ]} />
       {showCharts && (() => {
         const stripDivisionPrefix = (label: string) => label.replace(/^D\d+\s*[·.\-]\s*/i, "");
@@ -494,14 +496,14 @@ export function ChartTab({
           </Section>
         </View>
       )}
-      {showChar && (
+      {showChar && charDasha && (
         <View testID="char-dasha-section">
           <Section title={t("dasha_char")}>
             <DashaTreeView dasha={charDasha} now={now} testIDPrefix="char-dasha" />
           </Section>
         </View>
       )}
-      {showYogini && (
+      {showYogini && yoginiDasha && (
         <View testID="yogini-dasha-section">
           <Section title={t("dasha_yogini")}>
             <DashaTreeView dasha={yoginiDasha} now={now} testIDPrefix="yogini-dasha" />
