@@ -2,7 +2,7 @@
 import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { useRouter } from "expo-router";
-import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { KundliListItem } from "@/components/kundli/KundliListItem";
 import { useAppAuth } from "@/auth/useAppAuth";
 import { EmptyState, ErrorState, Fab, SkeletonList, Text, TextField, confirmAsync, useToast } from "@/components/ui";
@@ -40,7 +40,7 @@ export default function KundlisScreen() {
         <TextField testID="kundli-search" icon="search" value={search} onChangeText={setSearch} placeholder={t("search")}
           autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
       )}
-      {isSignedIn && list.isError && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
+      {isSignedIn && list.isError && !list.isRefetching && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
     </View>
   );
 
@@ -54,7 +54,7 @@ export default function KundlisScreen() {
           action={{ label: t("auth_sign_in"), icon: "log-in-outline", onPress: () => router.push("/(auth)/sign-in") }}
         />
       )
-      : list.isPending
+      : list.isPending || (list.isError && list.isRefetching)
         ? <SkeletonList />
         : list.isError
           ? undefined
@@ -72,10 +72,14 @@ export default function KundlisScreen() {
         data={isSignedIn ? (list.data ?? []) : []}
         keyExtractor={(k) => k.id ?? k.datetime_local}
         renderItem={({ item, index }) => (
-          <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 40).duration(260)} layout={LinearTransition.springify().damping(18)}>
+          <Animated.View entering={index < 8 ? FadeInDown.delay(index * 30).duration(200) : undefined}>
             <KundliListItem k={item} onPress={() => open(item)} onLongPress={() => void remove(item)} />
           </Animated.View>
         )}
+        initialNumToRender={12}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews
         ListHeaderComponent={header}
         ListEmptyComponent={emptyComponent}
         refreshControl={isSignedIn ? <RefreshControl refreshing={list.isRefetching && !list.isPending} onRefresh={() => void list.refetch()} tintColor={colors.accent} colors={[colors.accent]} /> : undefined}

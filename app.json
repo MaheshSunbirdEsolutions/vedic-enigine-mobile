@@ -52,7 +52,8 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#c2571a"
         }
-      ]
+      ],
+      "./plugins/withWindowsCmakePathFix"
     ],
     "experiments": {
       "typedRoutes": false

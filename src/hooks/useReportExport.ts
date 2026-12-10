@@ -9,6 +9,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import { buildReportHtml, type ReportExportKey } from "@/domain/reportHtml";
 import { useI18n } from "@/i18n/I18nProvider";
+import { usePreferences } from "@/state/preferences";
 import type { Chart, Kundli } from "@/types/api";
 
 export type ExportAction = "print" | "pdf";
@@ -24,6 +25,7 @@ type ExportInput = {
 
 export function useReportExport(tabKey: string) {
   const tr = useI18n();
+  const chartStyle = usePreferences((s) => s.chartStyle);
   const [busyByTab, setBusyByTab] = useState<Record<string, ExportAction | null>>({});
   const [errorByTab, setErrorByTab] = useState<Record<string, string | null>>({});
 
@@ -32,7 +34,7 @@ export function useReportExport(tabKey: string) {
     setBusyByTab((prev) => ({ ...prev, [k]: action }));
     setErrorByTab((prev) => ({ ...prev, [k]: null }));
     try {
-      const html = buildReportHtml({ ...input, translator: tr });
+      const html = buildReportHtml({ ...input, translator: tr, chartStyle });
       if (action === "print" || Platform.OS === "web") {
         await Print.printAsync({ html });
       } else {
@@ -48,7 +50,7 @@ export function useReportExport(tabKey: string) {
     } finally {
       setBusyByTab((prev) => ({ ...prev, [k]: null }));
     }
-  }, [tr]);
+  }, [tr, chartStyle]);
 
   return {
     busyAction: busyByTab[tabKey] ?? null,

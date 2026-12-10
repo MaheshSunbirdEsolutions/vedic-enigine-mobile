@@ -15,6 +15,8 @@ describe("preferences", () => {
     usePreferences.getState().setLang("hi");
     usePreferences.getState().setChartStyle("south");
     expect(usePreferences.getState()).toMatchObject({ lang: "hi", chartStyle: "south" });
+    usePreferences.getState().setChartStyle("east");
+    expect(usePreferences.getState()).toMatchObject({ lang: "hi", chartStyle: "east" });
   });
   it("toggles and updates daily horoscope reminder preferences", () => {
     expect(usePreferences.getState()).toMatchObject({
@@ -43,9 +45,10 @@ describe("preferences", () => {
 });
 
 describe("retry policy", () => {
-  it("never retries client errors, retries transient ones twice", () => {
+  it("never retries client or timeout errors, retries transient network errors twice", () => {
     expect(shouldRetry(0, new ApiError({ kind: "http", status: 404, path: "/" }))).toBe(false);
     expect(shouldRetry(0, new ApiError({ kind: "network", path: "/" }))).toBe(true);
+    expect(shouldRetry(0, new ApiError({ kind: "timeout", path: "/" }))).toBe(false);
     expect(shouldRetry(2, new ApiError({ kind: "timeout", path: "/" }))).toBe(false);
   });
 });

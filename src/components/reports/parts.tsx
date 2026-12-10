@@ -16,7 +16,7 @@ import { labelsBySign } from "@/domain/chart";
 import { formatDate, humanize } from "@/domain/format";
 import type { Tone } from "@/domain/tone";
 import { useI18n } from "@/i18n/I18nProvider";
-import { getEngineUrl } from "@/state/preferences";
+import { getEngineUrl, usePreferences, type ChartStyle } from "@/state/preferences";
 import { makeStyles, motion, radius, spacing, useTheme } from "@/theme";
 
 export type Json = any;
@@ -312,20 +312,30 @@ export function PageLinks({ kind, pages, books, offset = 0 }: { kind: "lalkitab"
 }
 
 /** Small captioned chart (divisional, Tithi Pravesha, Lal Kitab). */
-export function MiniChart({ caption, lagna, planets, retro }: { caption: string; lagna: number; planets: Record<string, number>; retro?: Record<string, boolean> }) {
-  const { abbr, t } = useI18n();
+export function MiniChart({ caption, lagna, planets, retro, variant, testID }: {
+  caption: string; lagna: number; planets: Record<string, number>; retro?: Record<string, boolean>; variant?: ChartStyle; testID?: string;
+}) {
+  const { abbr, t, T } = useI18n();
+  const chartStyle = usePreferences((st) => st.chartStyle);
   const s = useStyles();
   return (
     <View style={s.mini}>
       <Text variant="label" style={s.miniCap}>{caption}</Text>
-      <KundliChart variant="north" lagna={lagna} ascLabel={t("asc")} bySign={labelsBySign(planets, abbr, retro)} />
+      <KundliChart
+        testID={testID}
+        variant={variant ?? chartStyle}
+        lagna={lagna}
+        ascLabel={t("asc")}
+        signLabel={(sg) => T(sg).slice(0, 3)}
+        bySign={labelsBySign(planets, abbr, retro)}
+      />
     </View>
   );
 }
 
 /** Lal Kitab chart: houses are fixed (lagna = Aries), planets placed by house number. */
-export function LkChart({ caption, houses }: { caption: string; houses: Record<string, number> }) {
-  return <MiniChart caption={caption} lagna={0} planets={Object.fromEntries(Object.entries(houses).map(([p, h]) => [p, h - 1]))} />;
+export function LkChart({ caption, houses, testID }: { caption: string; houses: Record<string, number>; testID?: string }) {
+  return <MiniChart testID={testID} variant="north" caption={caption} lagna={0} planets={Object.fromEntries(Object.entries(houses).map(([p, h]) => [p, h - 1]))} />;
 }
 
 /** Two charts side by side on wide screens, stacked on phones. */

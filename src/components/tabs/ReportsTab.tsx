@@ -9,9 +9,14 @@ import { useAppAuth } from "@/auth/useAppAuth";
 import { DateField } from "@/components/form/DateField";
 import { DailyView } from "@/components/horoscope/DailyView";
 import {
-  BhriguReport, DoshaReport, FullReport, IssuesReport, LalKitabReport, LifeAreasReport, LifelongReport,
-  NakshatraReport, TirthaReport, VarshphalReport, YearlyReport,
+  BabyNamesReport, BhriguReport, DoshaReport, FullReport, HealthIndexReport,
+  IshtDevataReport, IssuesReport, LalKitabReport, LifeAreasReport, LifelongReport, NakshatraReport, NumerologyReport,
+  TirthaReport, VarshphalReport, YearlyReport,
 } from "@/components/reports/ReportViews";
+import {
+  AscendantReport, BrihatKundliReport, CareerHoroscopeReport, DoshaPariharaReport, KeyPointsReport,
+  LoveHoroscopeReport, MoonSignReport, NatureHoroscopeReport, PlanetsConsiderationReport,
+} from "@/components/reports/StandaloneReportViews";
 import type { Json } from "@/components/reports/parts";
 import { Button, FadeSwitch, IconButton, InlineError, QueryView, SegmentedControl, SkeletonCards, Text } from "@/components/ui";
 import type { ReportId } from "@/api";
@@ -24,7 +29,7 @@ import { makeStyles, radius, spacing } from "@/theme";
 import type { Kundli } from "@/types/api";
 import { SimpleReportView } from "./SimpleReportView";
 
-/** Same order and labels as the web app. "wrong" and "full" share one engine report. */
+/** Same order and backend endpoints as the web app (Reports.tsx). */
 export const REPORTS = [
   { key: "simple", ep: "simple", label: "rep_simple" },
   { key: "daily", ep: "daily", label: "rep_daily" },
@@ -37,8 +42,21 @@ export const REPORTS = [
   { key: "varsh", ep: "varshphal", label: "rep_varsh" },
   { key: "lk", ep: "lal-kitab", label: "rep_lk" },
   { key: "nak", ep: "nakshatra", label: "rep_nakshatra" },
+  { key: "babynames", ep: "baby-names", label: "rep_baby_names" },
+  { key: "ishtdevata", ep: "isht-devata", label: "rep_isht_devata" },
+  { key: "healthindex", ep: "health-index", label: "rep_health_index" },
+  { key: "ascendant", ep: "ascendant", label: "rep_ascendant" },
+  { key: "moonsign", ep: "moon-sign", label: "rep_moon_sign" },
+  { key: "love", ep: "love", label: "rep_love_horoscope" },
+  { key: "career", ep: "career", label: "rep_career_horoscope" },
+  { key: "nature", ep: "nature", label: "rep_nature_horoscope" },
+  { key: "keypoints", ep: "key-points", label: "rep_key_points" },
+  { key: "planets", ep: "planets-consideration", label: "rep_planets_consideration" },
+  { key: "brihat", ep: "brihat-kundli", label: "rep_brihat_kundli" },
   { key: "tirtha", ep: "tirtha", label: "rep_tirtha" },
   { key: "bhrigu", ep: "bhrigu", label: "rep_bhrigu" },
+  { key: "parihara", ep: "full", label: "rep_dosha_parihara" },
+  { key: "numerology", ep: "numerology", label: "rep_numerology" },
 ] as const;
 export type ReportKey = (typeof REPORTS)[number]["key"];
 
@@ -51,27 +69,40 @@ export function ReportsTab({ kundli }: { kundli: Kundli }) {
   const [rep, setRep] = useState<ReportKey>("simple");
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [day, setDay] = useState(() => todayIn(kundli.tz));
+  const [numNameEdit, setNumNameEdit] = useState<{ kundliId: string | undefined; value: string } | null>(null);
+  const numName = numNameEdit && numNameEdit.kundliId === kundli.id ? numNameEdit.value : (kundli.name ?? "");
+  const setNumName = (value: string) => setNumNameEdit({ kundliId: kundli.id, value });
   const cur = REPORTS.find((r) => r.key === rep)!;
   const isSimple = rep === "simple";
   const isDaily = rep === "daily";
+  const isNumerology = rep === "numerology";
   const validDay = isValidDate(day);
   const simple = useSimpleReport(kundli, lang, isSimple);
   const daily = useDailyReport(kundli, lang, day, isDaily && validDay);
-  const detailed = useReport<Json>(cur.ep as ReportId, kundli, lang, year, !isSimple && !isDaily);
+  const detailed = useReport<Json>(
+    cur.ep as ReportId,
+    kundli,
+    lang,
+    year,
+    !isSimple && !isDaily,
+    isNumerology ? numName : undefined,
+  );
   const books = useBookStatus().data ?? { lalkitab: 0, bhrigu: 0 };
-  const chart = useChartBundle(kundli).data?.chart;
+  const bundle = useChartBundle(kundli);
+  const chart = bundle.data?.chart;
 
   const activeQuery = isSimple ? simple : isDaily ? daily : detailed;
+  const activeData = activeQuery.data;
   const isSubTabAvailable =
     activeQuery.isSuccess && !activeQuery.isPending && !activeQuery.isError && !activeQuery.isPlaceholderData && !!activeQuery.data;
-  const subTabKey = `${rep}:${isDaily ? day : year}:${lang}`;
+  const subTabKey = `${rep}:${isDaily ? day : isNumerology ? numName : year}:${lang}`;
   const { busyAction, exportError, printReport, downloadPdf } = useReportExport(subTabKey);
 
   const exportInput = {
     key: rep,
     title: t(cur.label),
     kundli,
-    data: activeQuery.data,
+    data: activeData,
     chart,
     year,
   };
@@ -145,8 +176,21 @@ export function ReportsTab({ kundli }: { kundli: Kundli }) {
                 {rep === "varsh" && <VarshphalReport r={r} books={books} />}
                 {rep === "lk" && <LalKitabReport r={r} books={books} />}
                 {rep === "nak" && <NakshatraReport r={r} />}
+                {rep === "babynames" && <BabyNamesReport r={r} />}
+                {rep === "ishtdevata" && <IshtDevataReport r={r} chart={chart} />}
+                {rep === "healthindex" && <HealthIndexReport r={r} />}
+                {rep === "ascendant" && <AscendantReport r={r} />}
+                {rep === "moonsign" && <MoonSignReport r={r} chart={chart} />}
+                {rep === "love" && <LoveHoroscopeReport r={r} />}
+                {rep === "career" && <CareerHoroscopeReport r={r} />}
+                {rep === "nature" && <NatureHoroscopeReport r={r} />}
+                {rep === "keypoints" && <KeyPointsReport r={r} />}
+                {rep === "planets" && <PlanetsConsiderationReport r={r} />}
+                {rep === "brihat" && <BrihatKundliReport r={r} />}
                 {rep === "tirtha" && <TirthaReport r={r} />}
                 {rep === "bhrigu" && <BhriguReport r={r} books={books} />}
+                {rep === "parihara" && <DoshaPariharaReport r={r} chart={chart} />}
+                {rep === "numerology" && <NumerologyReport r={r} nameValue={numName} onNameChange={setNumName} />}
               </View>
             )}
           </QueryView>

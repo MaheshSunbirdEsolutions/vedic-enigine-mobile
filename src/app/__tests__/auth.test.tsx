@@ -1,6 +1,8 @@
 import { Alert, Linking } from "react-native";
 import * as clerk from "@clerk/expo";
+import { useQuery } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { queryKeys } from "@/api";
 import { ApiError, errorMessageKey } from "@/api/errors";
 import { HeaderActions } from "@/components/HeaderActions";
 import { BirthForm } from "@/components/kundli/BirthForm";
@@ -270,6 +272,93 @@ describe("Standalone SignInScreen and SignUpScreen flows", () => {
 
     await waitFor(() => expect(signUpObj.finalize).toHaveBeenCalledTimes(1));
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("navigates back only once when finalize updates auth state mid-flight", async () => {
+    const mockUseAppAuth = jest.requireMock("@/auth/useAppAuth");
+    let currentSignedIn = false;
+    const authSpy = jest.spyOn(mockUseAppAuth, "useAppAuth").mockImplementation(() => ({
+      isConfigured: true,
+      isLoaded: true,
+      isSignedIn: currentSignedIn,
+      userId: currentSignedIn ? "u1" : null,
+      email: currentSignedIn ? "dev@example.com" : null,
+      fullName: null,
+      getToken: async () => null,
+      signOut: async () => {},
+    }));
+
+    const signInObj = {
+      status: "needs_first_factor",
+      password: jest.fn(async () => {
+        signInObj.status = "complete";
+        return { error: null };
+      }),
+      emailCode: { sendCode: jest.fn(async () => ({ error: null })), verifyCode: jest.fn(async () => ({ error: null })) },
+      mfa: { sendEmailCode: jest.fn(async () => ({ error: null })), verifyEmailCode: jest.fn(async () => ({ error: null })) },
+      finalize: jest.fn(async () => {
+        currentSignedIn = true;
+        return { error: null };
+      }),
+    };
+    jest.spyOn(clerk, "useSignIn").mockReturnValue({ signIn: signInObj, errors: null, fetchStatus: "idle" } as never);
+
+    const { rerender } = await renderWithProviders(<SignInScreen />);
+    await fireEvent.changeText(screen.getByTestId("auth-email"), "dev@example.com");
+    await fireEvent.changeText(screen.getByTestId("auth-password"), "SecretPass123!");
+    await fireEvent.press(screen.getByTestId("sign-in-submit"));
+
+    // Simulate Clerk flipping isSignedIn=true while finalize() / completeSignIn() finishes.
+    rerender(<SignInScreen />);
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    authSpy.mockRestore();
+  });
+
+  it("guards back button against double-taps and falls back to tabs when no history exists", async () => {
+    await renderWithProviders(<SignInScreen />, {
+      auth: { isConfigured: true, isLoaded: true, isSignedIn: false },
+    });
+    await fireEvent.press(screen.getByTestId("auth-back"));
+    await fireEvent.press(screen.getByTestId("auth-back"));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+
+    mockBack.mockClear();
+    mockCanGoBack.mockReturnValue(false);
+    await renderWithProviders(<SignUpScreen />, {
+      auth: { isConfigured: true, isLoaded: true, isSignedIn: false },
+    });
+    await fireEvent.press(screen.getByTestId("auth-back"));
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith("/(tabs)");
+  });
+
+  it("does not block sign-in navigation on an active /me query refetch", async () => {
+    mockApi.auth.me.mockImplementation(() => new Promise(() => {}));
+    function ActiveMeObserver() {
+      useQuery({ queryKey: queryKeys.me, queryFn: () => mockApi.auth.me() });
+      return <SignInScreen />;
+    }
+
+    const signInObj = {
+      status: "needs_first_factor",
+      password: jest.fn(async () => {
+        signInObj.status = "complete";
+        return { error: null };
+      }),
+      emailCode: { sendCode: jest.fn(async () => ({ error: null })), verifyCode: jest.fn(async () => ({ error: null })) },
+      mfa: { sendEmailCode: jest.fn(async () => ({ error: null })), verifyEmailCode: jest.fn(async () => ({ error: null })) },
+      finalize: jest.fn(async () => ({ error: null })),
+    };
+    jest.spyOn(clerk, "useSignIn").mockReturnValue({ signIn: signInObj, errors: null, fetchStatus: "idle" } as never);
+
+    await renderWithProviders(<ActiveMeObserver />, {
+      auth: { isConfigured: true, isLoaded: true, isSignedIn: false },
+    });
+    await fireEvent.changeText(screen.getByTestId("auth-email"), "dev@example.com");
+    await fireEvent.changeText(screen.getByTestId("auth-password"), "SecretPass123!");
+    await fireEvent.press(screen.getByTestId("sign-in-submit"));
+
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
   });
 });
 

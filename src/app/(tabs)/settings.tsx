@@ -284,7 +284,11 @@ export default function SettingsScreen() {
       </Card>
       <Card icon="grid-outline" title={t("settings_chart_style")}>
         <SegmentedControl value={chartStyle} onChange={setChartStyle}
-          segments={[{ value: "north", label: t("north") }, { value: "south", label: t("south") }]} />
+          segments={[
+            { value: "north", label: t("north") },
+            { value: "south", label: t("south") },
+            { value: "east", label: t("east") },
+          ]} />
       </Card>
       <Card icon="notifications-outline" title={t("notif_daily_title")}>
         <Text variant="small" style={styles.accountEmail}>{t("notif_daily_sub")}</Text>

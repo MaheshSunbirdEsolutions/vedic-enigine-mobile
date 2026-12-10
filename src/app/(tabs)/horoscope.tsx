@@ -117,16 +117,16 @@ export default function HoroscopeScreen() {
           <Text variant="body" style={s.sub}>{t("sign_in_horoscope")}</Text>
           <View style={s.actionRow}>
             <Button
-              label={t("auth_sign_in")}
+              label={t("sign in")}
               icon="log-in-outline"
               onPress={() => router.push({ pathname: "/(auth)/sign-in", params: { redirectTo: "/(tabs)/horoscope" } })}
             />
-            <Button
+            {/* <Button
               label={t("auth_create_account")}
               variant="secondary"
               icon="person-add-outline"
               onPress={() => router.push({ pathname: "/(auth)/sign-up", params: { redirectTo: "/(tabs)/horoscope" } })}
-            />
+            /> */}
           </View>
         </Card>
       </Screen>
