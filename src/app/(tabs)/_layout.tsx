@@ -16,8 +16,26 @@ export default function TabLayout() {
   // Keep the bar above the phone's gesture bar / 3-button navigation (Android edge-to-edge, iOS home indicator).
   const insets = useSafeAreaInsets();
   // 66 = pill icon (30) + label line (17–19) + padding; the device inset is added on top.
-  const bottomPad = Math.max(insets.bottom, 8);
-  const tabBarStyle = [nav.tabBar.tabBarStyle, { height: 66 + bottomPad, paddingBottom: bottomPad }];
+  const bottomPad = Math.max(insets.bottom, 10);
+  const tabBarStyle = [
+    nav.tabBar.tabBarStyle,
+    {
+      position: "absolute" as const,
+      left: 14,
+      right: 14,
+      bottom: bottomPad,
+      height: 64,
+      paddingTop: 6,
+      paddingBottom: 6,
+      borderRadius: 999,
+      borderTopWidth: 0,
+      shadowColor: "#1A1410",
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.1,
+      shadowRadius: 14,
+      elevation: 8,
+    },
+  ];
   return (
     <Tabs
       screenOptions={{ ...nav.tabBar, tabBarStyle, ...nav.header, headerRight, sceneStyle: nav.content }}
