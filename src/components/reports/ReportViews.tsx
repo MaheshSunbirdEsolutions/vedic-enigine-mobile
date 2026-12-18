@@ -151,6 +151,34 @@ export function FullReport({ r }: { r: Json }) {
         { key: "g", label: t("graha"), width: 80, render: (p) => <Text weight="semibold">{T(p)}</Text> },
         ...vargas.map((D) => ({ key: D, label: D, width: 54, render: (p: string) => short(p === "Lagna" ? c.vargas[D].lagna : c.vargas[D].planets[p]) })),
       ]} />
+      {j?.karakamsa && j?.swamsa && j?.arudha_chart ? (
+        <>
+          <H3>{t("chart_karakamsa_arudha")}</H3>
+          <ChartGrid>
+            <MiniChart
+              caption={`${t("karakamsa_lagna")}: ${T(j.karakamsa.lagna_sign)}`}
+              lagna={Math.max(0, (j.karakamsa.lagna_sign_index ?? 1) - 1)}
+              planets={Object.fromEntries(
+                Object.entries<string>(j.karakamsa.planets ?? {}).map(([p, s]) => [p, signIndex(s)]),
+              )}
+            />
+            <MiniChart
+              caption={`${t("swamsa_houses")}: ${T(j.swamsa.lagna_sign ?? j.karakamsa.lagna_sign)}`}
+              lagna={Math.max(0, (j.swamsa.lagna_sign_index ?? j.karakamsa.lagna_sign_index ?? 1) - 1)}
+              planets={Object.fromEntries(
+                Object.entries<string>(j.swamsa.planets ?? {}).map(([p, s]) => [p, signIndex(s)]),
+              )}
+            />
+            <MiniChart
+              caption={`${t("arudha_lagna")}: ${T(j.arudhas?.AL ?? "")}`}
+              lagna={Math.max(0, signIndex(j.arudhas?.AL ?? c.lagna.sign))}
+              planets={Object.fromEntries(
+                Object.entries<string>(j.arudha_chart.padas_by_sign ?? {}).map(([s, list]) => [String(list), signIndex(s)]),
+              )}
+            />
+          </ChartGrid>
+        </>
+      ) : null}
       <H3>{t("karakas")}</H3>
       <DataTable rows={Object.entries<any>(j.karakas)} rowKey={([k]) => k} columns={[
         { key: "k", label: "", flex: 0.6, render: ([k]) => <Text weight="semibold">{k}</Text> },
@@ -260,19 +288,21 @@ const dignityTone = (d: PlanetHouseDignity): "good" | "bad" | "mixed" | "neutral
 function LalKitabTevaWorksheet({
   natalHouses,
   annualHouses,
-  age,
+  age: _age,
   quick,
   apiTeva,
+  initialMode = "natal",
 }: {
   natalHouses: Record<string, number>;
   annualHouses: Record<string, number>;
   age: number;
   quick: Json[];
   apiTeva?: Json;
+  initialMode?: "natal" | "annual" | "worksheet";
 }) {
   const { t, T, lang } = useI18n();
   const s = useStyles();
-  const [mode, setMode] = useState<"natal" | "annual" | "worksheet">("natal");
+  const [mode] = useState<"natal" | "annual" | "worksheet">(initialMode);
   const [wsHouses, setWsHouses] = useState<Record<string, number>>(() => ({ ...natalHouses }));
   const [wsResult, setWsResult] = useState<Json | null>(null);
   const [wsLoading, setWsLoading] = useState(false);
@@ -306,20 +336,97 @@ function LalKitabTevaWorksheet({
 
   return (
     <View testID="lk-teva-section">
-      <H2>{t("lk_teva")}</H2>
-      <Note>{t("lk_teva_note")}</Note>
+      <H2>{initialMode === "worksheet" ? t("lk_worksheet") : t("lk_teva")}</H2>
+      <Note>{initialMode === "worksheet" ? t("lk_worksheet_note") : t("lk_teva_note")}</Note>
 
-      <SegmentedControl
-        scroll
-        testID="lk-teva-mode"
-        value={mode}
-        onChange={setMode}
-        segments={[
-          { value: "natal", label: t("lk_teva_mode_natal") },
-          { value: "annual", label: `${t("lk_teva_mode_annual")} (${age})` },
-          { value: "worksheet", label: t("lk_teva_mode_worksheet") },
-        ]}
-      />
+      {initialMode !== "worksheet" && (
+        <>
+          {apiTeva?.teva_type ? (
+            <StatRow>
+              <Stat
+                label="Teva Pattern"
+                value={typeof apiTeva.teva_type === "string"
+                  ? apiTeva.teva_type
+                  : String((apiTeva.teva_type as { label?: string; name?: string })?.label ?? (apiTeva.teva_type as { name?: string })?.name ?? apiTeva.teva_type)}
+              />
+            </StatRow>
+          ) : null}
+          <LkChart
+            testID="lk-teva-chart"
+            caption="Teva Sheet"
+            houses={activeHouses}
+          />
+          <StatRow>
+            <Stat label="Empty (sleeping) houses" value={teva.sleepingHouses.join(", ") || "—"} />
+            <Stat label="Awakened houses (occupied / aspected)" value={teva.awakenedHouses.join(", ") || "—"} />
+            <Stat
+              label="Un-aspected empty houses"
+              value={teva.houseRows.filter((h) => h.state === "sleeping").map((h) => h.house).join(", ") || "—"}
+            />
+          </StatRow>
+          <DataTable
+            scroll
+            rows={teva.planetRows}
+            rowKey={(x) => x.planet}
+            columns={[
+              { key: "p", label: "Planet", width: 84, render: (x) => <Text weight="semibold">{T(x.planet)}</Text> },
+              { key: "h", label: "House", width: 64, render: (x) => <Text weight="semibold">{String(x.house)}</Text> },
+              { key: "pk", label: "Pakka Ghar", width: 92, render: (x) => teva.houseRows.filter((hr) => hr.pakkaLords.includes(x.planet)).map((hr) => hr.house).join(", ") || "—" },
+              {
+                key: "st",
+                label: "Status",
+                width: 100,
+                render: (x) => (
+                  <Chip
+                    tone={dignityTone(x.dignity)}
+                    label={t(x.dignity === "neutral" ? "lk_status_neutral" : `lk_status_${x.dignity}`)}
+                  />
+                ),
+              },
+              {
+                key: "hl",
+                label: "House Lord",
+                width: 112,
+                render: (x) => {
+                  const hr = teva.houseRows.find((r) => r.house === x.house);
+                  return hr?.pakkaLords?.[0] ? T(hr.pakkaLords[0]) : "—";
+                },
+              },
+              {
+                key: "dr",
+                label: "Aspects (Drishti)",
+                width: 170,
+                render: (x) => (x.aspectsToHouses.length ? x.aspectsToHouses.map((n) => `House ${n}`).join(", ") : "—"),
+              },
+              {
+                key: "ab",
+                label: "Aspected By",
+                width: 150,
+                render: (x) => {
+                  const hr = teva.houseRows.find((r) => r.house === x.house);
+                  return hr?.aspectedByHouses.length ? hr.aspectedByHouses.map((n) => `H${n}`).join(", ") : "—";
+                },
+              },
+            ]}
+          />
+          {Array.isArray(apiTeva?.masnui) && apiTeva.masnui.length > 0 && (
+            <>
+              <H3>Masnui Grah (Compound Yogas)</H3>
+              {apiTeva.masnui.map((m: string | { house?: number; planets?: string[]; name?: string }, idx: number) => {
+                const title = typeof m === "string"
+                  ? m
+                  : `${m?.house != null ? `House ${m.house}: ` : ""}${Array.isArray(m?.planets) ? m.planets.map((p) => T(p)).join(" + ") : ""}`;
+                const sub = typeof m === "object" && m?.name ? T(m.name) : "";
+                return (
+                  <Block key={idx} tone="neutral" title={title}>
+                    {sub ? <P>{sub}</P> : null}
+                  </Block>
+                );
+              })}
+            </>
+          )}
+        </>
+      )}
 
       {mode === "worksheet" && (
         <View testID="lk-worksheet-section">
@@ -543,28 +650,70 @@ function LalKitabTevaWorksheet({
 }
 
 export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
-  const { t, T } = useI18n();
+  const { t, T, lang } = useI18n();
+  const [lkView, setLkView] = useState<"charts" | "months" | "teva" | "worksheet">("charts");
   const months = useMemo(() => {
     if (Array.isArray(r.month_charts) && r.month_charts.length > 0) {
-      return r.month_charts.map((mc: Json) => ({
-        month: Number(mc.month ?? 1),
-        houses: (mc.houses ?? mc.planet_houses ?? {}) as Record<string, number>,
-        focusPlanets: (mc.focus_planets ?? mc.active_planets ?? Object.entries<number>(mc.houses ?? {}).filter(([, h]) => h === 1).map(([p]) => p)) as string[],
-      }));
+      return r.month_charts.map((mc: Json) => {
+        const houses = (mc.month_houses ?? mc.houses ?? mc.planet_houses ?? {}) as Record<string, number>;
+        return {
+          month: Number(mc.month ?? 1),
+          houses,
+          focusPlanets: (mc.focus_planets ?? mc.active_planets ?? Object.entries<number>(houses).filter(([, h]) => h === 1).map(([p]) => p)) as string[],
+        };
+      });
     }
     return computeLalKitabMonths(r.varshphal?.annual_houses);
   }, [r.month_charts, r.varshphal?.annual_houses]);
   const [monthFilter, setMonthFilter] = useState<string>("all");
   const visibleMonths = monthFilter === "all" ? months : months.filter((m: Json) => String(m.month) === monthFilter);
+  const showCharts = lkView === "charts";
+  const showMonths = lkView === "months";
+  const showTeva = lkView === "teva" || lkView === "worksheet";
 
   return (
     <>
       <Note>{t("lk_note")}</Note>
-      <ChartGrid>
-        <LkChart caption={t("lk_chart")} houses={r.varshphal.natal_houses} />
-        <LkChart caption={`${t("lk_annual")} (${t("age_running")} ${r.age})`} houses={r.varshphal.annual_houses} />
-      </ChartGrid>
-      {months.length > 0 && (
+      <SegmentedControl
+        scroll
+        testID="lk-view-mode"
+        value={lkView}
+        onChange={setLkView}
+        segments={[
+          { value: "charts", label: t("rep_lk") },
+          { value: "months", label: `${t("lk_12_months")} (${r.age})` },
+          { value: "teva", label: lang === "hi" ? "टेवा तालिका" : "Teva Sheet" },
+          { value: "worksheet", label: lang === "hi" ? "ग्रह-भाव अभ्यास" : "Interactive Worksheet" },
+        ]}
+      />
+      {showCharts && (
+        <>
+          <ChartGrid>
+            <LkChart caption={t("lk_chart")} houses={r.varshphal.natal_houses} />
+            <LkChart caption={`${t("lk_annual")} (${t("age_running")} ${r.age})`} houses={r.varshphal.annual_houses} />
+          </ChartGrid>
+          <LabelLine label={t("empty_houses")}>{r.empty_houses.join(", ")}</LabelLine>
+          <H3>{lang === "hi" ? "ग्रह एवं लाल किताब भाव" : "Planets & Lal Kitab Houses"}</H3>
+          <DataTable
+            scroll
+            rows={r.planets ?? []}
+            rowKey={(e: Json) => e.planet}
+            columns={[
+              { key: "g", label: t("graha"), width: 88, render: (e: Json) => <Text weight="semibold">{T(e.planet)}</Text> },
+              { key: "nh", label: t("lk_teva_mode_natal"), width: 84, render: (e: Json) => <Text weight="semibold">{`H${e.house}`}</Text> },
+              { key: "ah", label: `${t("lk_annual")} (${r.age})`, width: 112, render: (e: Json) => `H${e.annual?.house ?? e.house}` },
+              { key: "pk", label: t("pakka"), width: 72, render: (e: Json) => (e.pakka_ghar ? <Chip tone="good" label={t("pakka")} /> : "—") },
+              { key: "th", label: t("meaning"), width: 220, render: (e: Json) => <Text variant="small">{e.theme ?? e.house_info?.meaning ?? "—"}</Text> },
+            ]}
+          />
+          <LkRows list={r.planets} annual={false} books={books} />
+          <H3>{t("lk_quick")}</H3>
+          <Bullets items={r.quick.filter(Boolean).map((q: Json) => <Text key={q.planet}><Text weight="semibold">{T(q.planet)}: </Text>{q.text}</Text>)} />
+          <Note>{r.quick.find(Boolean)?.source}</Note>
+          <RinBlock rin={r.rin} rules={r.rules} />
+        </>
+      )}
+      {showMonths && months.length > 0 && (
         <View testID="lk-months-section">
           <H3>{t("lk_12_months")}</H3>
           <SegmentedControl
@@ -589,6 +738,19 @@ export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
                 caption={`${t("lk_month")} ${m.month} (${t("age_running")} ${r.age})`}
                 houses={m.houses}
               />
+              <Fold summary={lang === "hi" ? "ग्रह स्थिति देखें" : "View Placements"}>
+                <DataTable
+                  scroll
+                  rows={Object.entries<number>(m.houses).map(([planet, house]) => ({ planet, house }))}
+                  rowKey={(x: Json) => x.planet}
+                  columns={[
+                    { key: "g", label: t("graha"), width: 88, render: (x: Json) => <Text weight="semibold">{T(x.planet)}</Text> },
+                    { key: "h", label: t("house"), width: 64, render: (x: Json) => <Text weight="semibold">{String(x.house)}</Text> },
+                    { key: "b", label: t("bhav"), width: 112, render: (x: Json) => r.bhav_names?.[x.house]?.name ?? "—" },
+                    { key: "c", label: t("meaning"), width: 210, render: (x: Json) => <Text variant="small">{r.bhav_names?.[x.house]?.meaning ?? "—"}</Text> },
+                  ]}
+                />
+              </Fold>
               {m.focusPlanets.length > 0 ? (
                 <Note>{t("lk_active_house")}: {m.focusPlanets.map(T).join(", ")}</Note>
               ) : null}
@@ -596,19 +758,17 @@ export function LalKitabReport({ r, books }: { r: Json; books: Json }) {
           ))}
         </View>
       )}
-      <LabelLine label={t("empty_houses")}>{r.empty_houses.join(", ")}</LabelLine>
-      <LalKitabTevaWorksheet
-        natalHouses={r.varshphal.natal_houses}
-        annualHouses={r.varshphal.annual_houses}
-        age={r.age}
-        quick={r.quick}
-        apiTeva={r.teva}
-      />
-      <LkRows list={r.planets} annual={false} books={books} />
-      <H3>{t("lk_quick")}</H3>
-      <Bullets items={r.quick.filter(Boolean).map((q: Json) => <Text key={q.planet}><Text weight="semibold">{T(q.planet)}: </Text>{q.text}</Text>)} />
-      <Note>{r.quick.find(Boolean)?.source}</Note>
-      <RinBlock rin={r.rin} rules={r.rules} />
+      {showTeva && (
+        <LalKitabTevaWorksheet
+          key={lkView}
+          initialMode={lkView === "worksheet" ? "worksheet" : "natal"}
+          natalHouses={r.varshphal.natal_houses}
+          annualHouses={r.varshphal.annual_houses}
+          age={r.age}
+          quick={r.quick}
+          apiTeva={r.teva}
+        />
+      )}
     </>
   );
 }
@@ -1016,7 +1176,13 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
     },
     nameAnalysis: {
       name: String(na.clean_name ?? raw.name ?? "—"),
-      breakdown: [],
+      breakdown: Array.isArray(na.chaldean_letters)
+        ? (na.chaldean_letters as Json[]).map((l) => ({
+            char: String(l.char ?? ""),
+            chaldean: Number(l.value ?? l.chaldean ?? 0),
+            pythagorean: Number(l.value ?? l.pythagorean ?? 0),
+          }))
+        : [],
       chaldeanCompound,
       chaldeanSingle: namank,
       pythagoreanCompound: Number(na.pythagorean_compound ?? 0),
@@ -1054,6 +1220,8 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
   };
 }
 
+type NumSection = "all" | "key" | "radical" | "destiny" | "name" | "place_time" | "health_career" | "remedies";
+
 export function NumerologyReport({
   r: rawR,
   nameValue,
@@ -1064,136 +1232,182 @@ export function NumerologyReport({
   onNameChange: (v: string) => void;
 }) {
   const { t, lang } = useI18n();
+  const [section, setSection] = useState<NumSection>("all");
   const r = useMemo(() => normalizeNumerologyPayload(rawR, lang), [rawR, lang]);
   const kd = r.keyDetails;
   const na = r.nameAnalysis;
+  const show = (sec: NumSection) => section === "all" || section === sec;
   return (
     <View testID="numerology-report">
+      <SegmentedControl<NumSection>
+        scroll
+        testID="numerology-section-filter"
+        value={section}
+        onChange={setSection}
+        segments={[
+          { value: "all", label: t("chart_all") },
+          { value: "key", label: lang === "hi" ? "मुख्य" : "Key" },
+          { value: "radical", label: lang === "hi" ? "मूलांक" : "Mulank" },
+          { value: "destiny", label: lang === "hi" ? "भाग्यांक" : "Bhagyank" },
+          { value: "name", label: lang === "hi" ? "नामांक" : "Name" },
+          { value: "place_time", label: lang === "hi" ? "स्थान/समय" : "Place & Time" },
+          { value: "health_career", label: lang === "hi" ? "स्वास्थ्य/करियर" : "Health & Career" },
+          { value: "remedies", label: lang === "hi" ? "उपाय" : "Remedies" },
+        ]}
+      />
       <StatRow>
         <Stat label={t("num_mulank")} value={`${kd.mulank} · ${kd.rulingPlanet}`} />
         <Stat label={t("num_bhagyank")} value={`${kd.bhagyank} · ${kd.destinyPlanet}`} />
         <Stat label={t("num_namank")} value={`${kd.namank} (${kd.chaldeanCompound})`} />
       </StatRow>
 
-      <H2>{t("num_key_details")}</H2>
-      <Block tone="accent" title={`${kd.name} · ${kd.dob}`}>
-        <LabelLine label={t("place")}>{kd.place}</LabelLine>
-        <LabelLine label={t("num_ruling_planet")}>{kd.rulingPlanet}</LabelLine>
-        <LabelLine label={t("num_destiny_planet")}>{kd.destinyPlanet}</LabelLine>
-        <LabelLine label={t("num_friendly")}>{kd.friendlyNumbers.join(", ")}</LabelLine>
-        <LabelLine label={t("num_neutral")}>{kd.neutralNumbers.join(", ")}</LabelLine>
-        <LabelLine label={t("num_enemy")}>{kd.enemyNumbers.join(", ")}</LabelLine>
-        <LabelLine label={t("num_lucky_colors")}>{kd.luckyColors.join(", ")}</LabelLine>
-        <LabelLine label={t("num_avoid_colors")}>{kd.avoidColors.join(", ")}</LabelLine>
-        <LabelLine label={t("num_lucky_days")}>{kd.luckyDays.join(", ")}</LabelLine>
-        <LabelLine label={t("num_lucky_dates")}>{kd.luckyDates.join(", ")}</LabelLine>
-        <LabelLine label={t("num_lucky_gem")}>{kd.luckyGem}</LabelLine>
-        <LabelLine label={t("num_lucky_metal")}>{kd.luckyMetal}</LabelLine>
-        <LabelLine label={t("num_direction")}>{kd.luckyDirection}</LabelLine>
-        <LabelLine label={t("num_deity")}>{kd.deity}</LabelLine>
-      </Block>
+      {show("key") && (
+        <>
+          <H2>{t("num_key_details")}</H2>
+          <Block tone="accent" title={`${kd.name} · ${kd.dob}`}>
+            <LabelLine label={t("place")}>{kd.place}</LabelLine>
+            <LabelLine label={t("num_ruling_planet")}>{kd.rulingPlanet}</LabelLine>
+            <LabelLine label={t("num_destiny_planet")}>{kd.destinyPlanet}</LabelLine>
+            <LabelLine label={t("num_friendly")}>{kd.friendlyNumbers.join(", ")}</LabelLine>
+            <LabelLine label={t("num_neutral")}>{kd.neutralNumbers.join(", ")}</LabelLine>
+            <LabelLine label={t("num_enemy")}>{kd.enemyNumbers.join(", ")}</LabelLine>
+            <LabelLine label={t("num_lucky_colors")}>{kd.luckyColors.join(", ")}</LabelLine>
+            <LabelLine label={t("num_avoid_colors")}>{kd.avoidColors.join(", ")}</LabelLine>
+            <LabelLine label={t("num_lucky_days")}>{kd.luckyDays.join(", ")}</LabelLine>
+            <LabelLine label={t("num_lucky_dates")}>{kd.luckyDates.join(", ")}</LabelLine>
+            <LabelLine label={t("num_lucky_gem")}>{kd.luckyGem}</LabelLine>
+            <LabelLine label={t("num_lucky_metal")}>{kd.luckyMetal}</LabelLine>
+            <LabelLine label={t("num_direction")}>{kd.luckyDirection}</LabelLine>
+            <LabelLine label={t("num_deity")}>{kd.deity}</LabelLine>
+          </Block>
+        </>
+      )}
 
-      <H2>{t("num_radical")}</H2>
-      <Block
-        tone="accent"
-        title={`${t("num_mulank")}: ${r.radical.number}`}
-        right={<Chip tone="accent" label={r.radical.planet} />}
-      >
-        <Chips>
-          <Chip tone="neutral" label={`${t("num_compound")}: ${r.radical.dayCompound} → ${r.radical.number}`} />
-        </Chips>
-        <P>{r.radical.summary}</P>
-        <H3>{t("num_strengths")}</H3>
-        <Bullets items={r.radical.strengths} />
-        <H3>{t("num_cautions")}</H3>
-        <Bullets items={r.radical.cautions} />
-      </Block>
-
-      <H2>{t("num_destiny")}</H2>
-      <Block
-        tone="accent"
-        title={`${t("num_bhagyank")}: ${r.destiny.number}`}
-        right={<Chip tone="accent" label={r.destiny.planet} />}
-      >
-        <Chips>
-          <Chip tone="neutral" label={`${t("num_compound")}: ${r.destiny.dateCompound} → ${r.destiny.number}`} />
-          <Chip tone={r.destiny.mulankSynergyTone} label={`${t("num_synergy_radical")}: ${r.destiny.mulankSynergy}`} />
-        </Chips>
-        <P>{r.destiny.summary}</P>
-      </Block>
-
-      <H2>{t("num_name")}</H2>
-      <Block
-        tone={na.overallTone}
-        title={`${t("num_namank")}: ${na.chaldeanSingle} (${na.chaldeanCompound})`}
-        right={<Chip tone="accent" label={na.planet} />}
-      >
-        <TextField
-          testID="numerology-name-input"
-          label={t("num_test_name")}
-          value={nameValue}
-          onChangeText={onNameChange}
-          placeholder="Mahesh"
-          autoCapitalize="words"
-        />
-        <Chips>
-          <Chip tone="accent" label={`${t("num_chaldean")}: ${na.chaldeanCompound} → ${na.chaldeanSingle}`} />
-          <Chip tone="neutral" label={`${t("num_pythagorean")}: ${na.pythagoreanCompound} → ${na.pythagoreanSingle}`} />
-        </Chips>
-        <Chips>
-          <Chip tone={na.verdictWithRadicalTone} label={`${t("num_synergy_radical")}: ${na.verdictWithRadical}`} />
-          <Chip tone={na.verdictWithDestinyTone} label={`${t("num_synergy_destiny")}: ${na.verdictWithDestiny}`} />
-        </Chips>
-        <P>{na.guidance}</P>
-        {na.breakdown.length > 0 && (
-          <>
-            <H3>{t("num_letter_breakdown")}</H3>
+      {show("radical") && (
+        <>
+          <H2>{t("num_radical")}</H2>
+          <Block
+            tone="accent"
+            title={`${t("num_mulank")}: ${r.radical.number}`}
+            right={<Chip tone="accent" label={r.radical.planet} />}
+          >
             <Chips>
-              {na.breakdown.map((lv, i) => (
-                <Chip key={`${lv.char}-${i}`} tone="neutral" label={`${lv.char} = ${lv.chaldean}`} />
-              ))}
+              <Chip tone="neutral" label={`${t("num_compound")}: ${r.radical.dayCompound} → ${r.radical.number}`} />
             </Chips>
-          </>
-        )}
-      </Block>
+            <P>{r.radical.summary}</P>
+            <H3>{t("num_strengths")}</H3>
+            <Bullets items={r.radical.strengths} />
+            <H3>{t("num_cautions")}</H3>
+            <Bullets items={r.radical.cautions} />
+          </Block>
+        </>
+      )}
 
-      <H2>{t("num_place_time")}</H2>
-      <Block tone="good" title={t("num_place_time")}>
-        <LabelLine label={t("num_direction")}>{r.auspiciousPlaceTime.directions}</LabelLine>
-        <LabelLine label={t("num_best_time")}>{r.auspiciousPlaceTime.bestTimeOfDay}</LabelLine>
-        <LabelLine label={t("num_lucky_dates")}>{r.auspiciousPlaceTime.luckyDates.join(", ")}</LabelLine>
-        <LabelLine label={t("num_lucky_days")}>{r.auspiciousPlaceTime.favourableDays.join(", ")}</LabelLine>
-        <H3>{t("num_months")}</H3>
-        <Bullets items={r.auspiciousPlaceTime.favourableMonths} />
-        <H3>{t("num_places")}</H3>
-        <Bullets items={r.auspiciousPlaceTime.places} />
-      </Block>
+      {show("destiny") && (
+        <>
+          <H2>{t("num_destiny")}</H2>
+          <Block
+            tone="accent"
+            title={`${t("num_bhagyank")}: ${r.destiny.number}`}
+            right={<Chip tone="accent" label={r.destiny.planet} />}
+          >
+            <Chips>
+              <Chip tone="neutral" label={`${t("num_compound")}: ${r.destiny.dateCompound} → ${r.destiny.number}`} />
+              <Chip tone={r.destiny.mulankSynergyTone} label={`${t("num_synergy_radical")}: ${r.destiny.mulankSynergy}`} />
+            </Chips>
+            <P>{r.destiny.summary}</P>
+          </Block>
+        </>
+      )}
 
-      <H2>{t("num_health_career")}</H2>
-      <Block tone="neutral" title={t("num_health_career")}>
-        <LabelLine label={t("num_work_style")}>{r.healthCareer.workStyle}</LabelLine>
-        <H3>{t("num_health_watch")}</H3>
-        <Bullets items={r.healthCareer.healthRisks} />
-        <H3>{t("num_health_tips")}</H3>
-        <Bullets items={r.healthCareer.healthAdvice} />
-        <H3>{t("num_careers")}</H3>
-        <Bullets items={r.healthCareer.careerFields} />
-        <Note>{t("health_disclaimer")}</Note>
-      </Block>
+      {show("name") && (
+        <>
+          <H2>{t("num_name")}</H2>
+          <Block
+            tone={na.overallTone}
+            title={`${t("num_namank")}: ${na.chaldeanSingle} (${na.chaldeanCompound})`}
+            right={<Chip tone="accent" label={na.planet} />}
+          >
+            <TextField
+              testID="numerology-name-input"
+              label={t("num_test_name")}
+              value={nameValue}
+              onChangeText={onNameChange}
+              placeholder="Mahesh"
+              autoCapitalize="words"
+            />
+            <Chips>
+              <Chip tone="accent" label={`${t("num_chaldean")}: ${na.chaldeanCompound} → ${na.chaldeanSingle}`} />
+              <Chip tone="neutral" label={`${t("num_pythagorean")}: ${na.pythagoreanCompound} → ${na.pythagoreanSingle}`} />
+            </Chips>
+            <Chips>
+              <Chip tone={na.verdictWithRadicalTone} label={`${t("num_synergy_radical")}: ${na.verdictWithRadical}`} />
+              <Chip tone={na.verdictWithDestinyTone} label={`${t("num_synergy_destiny")}: ${na.verdictWithDestiny}`} />
+            </Chips>
+            <P>{na.guidance}</P>
+            {na.breakdown.length > 0 && (
+              <>
+                <H3>{t("num_letter_breakdown")}</H3>
+                <Chips>
+                  {na.breakdown.map((lv, i) => (
+                    <Chip key={`${lv.char}-${i}`} tone="neutral" label={`${lv.char} = ${lv.chaldean}`} />
+                  ))}
+                </Chips>
+              </>
+            )}
+          </Block>
+        </>
+      )}
 
-      <H2>{t("num_fasts_remedies")}</H2>
-      <Block tone="good" title={t("num_fasts_remedies")}>
-        <Chips>
-          <Chip tone="accent" label={`${t("num_fast_day")}: ${r.fastsRemedies.fastDay}`} />
-          <Chip tone="neutral" label={r.fastsRemedies.deity} />
-        </Chips>
-        <LabelLine label={t("num_mantra")}>{r.fastsRemedies.mantra}</LabelLine>
-        <P>{r.fastsRemedies.fastPractice}</P>
-        <H3>{t("num_charity")}</H3>
-        <Bullets items={r.fastsRemedies.charities} />
-        <H3>{t("num_remedy_list")}</H3>
-        <Bullets items={r.fastsRemedies.remedies} />
-      </Block>
+      {show("place_time") && (
+        <>
+          <H2>{t("num_place_time")}</H2>
+          <Block tone="good" title={t("num_place_time")}>
+            <LabelLine label={t("num_direction")}>{r.auspiciousPlaceTime.directions}</LabelLine>
+            <LabelLine label={t("num_best_time")}>{r.auspiciousPlaceTime.bestTimeOfDay}</LabelLine>
+            <LabelLine label={t("num_lucky_dates")}>{r.auspiciousPlaceTime.luckyDates.join(", ")}</LabelLine>
+            <LabelLine label={t("num_lucky_days")}>{r.auspiciousPlaceTime.favourableDays.join(", ")}</LabelLine>
+            <H3>{t("num_months")}</H3>
+            <Bullets items={r.auspiciousPlaceTime.favourableMonths} />
+            <H3>{t("num_places")}</H3>
+            <Bullets items={r.auspiciousPlaceTime.places} />
+          </Block>
+        </>
+      )}
+
+      {show("health_career") && (
+        <>
+          <H2>{t("num_health_career")}</H2>
+          <Block tone="neutral" title={t("num_health_career")}>
+            <LabelLine label={t("num_work_style")}>{r.healthCareer.workStyle}</LabelLine>
+            <H3>{t("num_health_watch")}</H3>
+            <Bullets items={r.healthCareer.healthRisks} />
+            <H3>{t("num_health_tips")}</H3>
+            <Bullets items={r.healthCareer.healthAdvice} />
+            <H3>{t("num_careers")}</H3>
+            <Bullets items={r.healthCareer.careerFields} />
+            <Note>{t("health_disclaimer")}</Note>
+          </Block>
+        </>
+      )}
+
+      {show("remedies") && (
+        <>
+          <H2>{t("num_fasts_remedies")}</H2>
+          <Block tone="good" title={t("num_fasts_remedies")}>
+            <Chips>
+              <Chip tone="accent" label={`${t("num_fast_day")}: ${r.fastsRemedies.fastDay}`} />
+              <Chip tone="neutral" label={r.fastsRemedies.deity} />
+            </Chips>
+            <LabelLine label={t("num_mantra")}>{r.fastsRemedies.mantra}</LabelLine>
+            <P>{r.fastsRemedies.fastPractice}</P>
+            <H3>{t("num_charity")}</H3>
+            <Bullets items={r.fastsRemedies.charities} />
+            <H3>{t("num_remedy_list")}</H3>
+            <Bullets items={r.fastsRemedies.remedies} />
+          </Block>
+        </>
+      )}
     </View>
   );
 }
@@ -1493,15 +1707,16 @@ export function CalculatorsReport({
 }
 
 // ---------- Baby Names Suggestion ----------
-function normalizeBabyNamesPayload(raw: BabyNamesReportData | Json, lang: "en" | "hi"): BabyNamesReportData {
+function normalizeBabyNamesPayload(raw: BabyNamesReportData | Json, lang: "en" | "hi"): BabyNamesReportData & { nakshatraLord?: string; rashiLord?: string; varna?: string } {
   if ("suggestions" in raw && Array.isArray(raw.suggestions)) return raw as BabyNamesReportData;
   const toDigit = (v: unknown): NumDigit => (Math.max(1, Math.min(9, Number(v) || 1)) as NumDigit);
   const padas = Array.isArray(raw.padas) ? (raw.padas as Json[]) : [];
-  const primarySyllable = String(
-    lang === "hi" ? (raw.birth_syllable_hi ?? raw.birth_syllable ?? "—") : (raw.birth_syllable ?? "—"),
-  );
+  const bsObj = typeof raw.birth_syllable === "object" && raw.birth_syllable ? (raw.birth_syllable as Json) : null;
+  const primarySyllable = bsObj
+    ? String(lang === "hi" ? (bsObj.syllable_hi ?? bsObj.syllable_en ?? "—") : (bsObj.syllable_en ?? bsObj.syllable_hi ?? "—"))
+    : String(lang === "hi" ? (raw.birth_syllable_hi ?? raw.birth_syllable ?? "—") : (raw.birth_syllable ?? "—"));
   const rawSylls = padas.length > 0
-    ? padas.map((p) => String(lang === "hi" ? (p.syllable_hi ?? p.syllable) : p.syllable))
+    ? padas.map((p) => String(lang === "hi" ? (p.syllable_hi ?? p.syllable_en ?? p.syllable ?? "—") : (p.syllable_en ?? p.syllable ?? p.syllable_hi ?? "—")))
     : [primarySyllable, primarySyllable, primarySyllable, primarySyllable];
   const allPadaSyllables: [string, string, string, string] = [
     rawSylls[0] ?? primarySyllable,
@@ -1510,19 +1725,24 @@ function normalizeBabyNamesPayload(raw: BabyNamesReportData | Json, lang: "en" |
     rawSylls[3] ?? primarySyllable,
   ];
   const rawNames = Array.isArray(raw.names) ? (raw.names as Json[]) : [];
-  const suggestions = rawNames.map((n) => ({
-    nameEn: String(n.name ?? n.name_en ?? ""),
-    nameHi: String(n.name_hi ?? n.name ?? ""),
-    gender: (n.gender === "girl" ? "girl" : "boy") as "boy" | "girl",
-    syllable: String(n.syllable ?? primarySyllable),
-    meaningEn: String(n.meaning ?? n.meaning_en ?? ""),
-    meaningHi: String(n.meaning_hi ?? n.meaning ?? ""),
-    matchesBirthPada: Boolean(n.matches_birth_pada ?? (Number(n.pada ?? raw.pada) === Number(raw.pada))),
-    chaldeanSingle: toDigit(n.chaldean_single ?? n.chaldean_number ?? 1),
-    chaldeanCompound: Number(n.chaldean_compound ?? 1),
-    harmonyTone: (n.harmony_tone === "good" ? "good" : n.harmony_tone === "bad" ? "bad" : "mixed") as NumTone,
-    harmonyLabel: String(n.harmony_label ?? n.harmony ?? "—"),
-  }));
+  const suggestions = rawNames.map((n) => {
+    const syl = n.syllable
+      ? String(n.syllable)
+      : String(lang === "hi" ? (n.syllable_hi ?? n.syllable_en ?? primarySyllable) : (n.syllable_en ?? n.syllable_hi ?? primarySyllable));
+    return {
+      nameEn: String(n.name_en ?? n.name ?? ""),
+      nameHi: String(n.name_hi ?? n.name ?? n.name_en ?? ""),
+      gender: (n.gender === "girl" ? "girl" : "boy") as "boy" | "girl",
+      syllable: syl,
+      meaningEn: String(n.meaning_en ?? n.meaning ?? ""),
+      meaningHi: String(n.meaning_hi ?? n.meaning ?? n.meaning_en ?? ""),
+      matchesBirthPada: Boolean(n.is_birth_pada ?? n.matches_birth_pada ?? (Number(n.pada ?? raw.pada) === Number(raw.pada))),
+      chaldeanSingle: toDigit(n.chaldean_single ?? n.chaldean_number ?? 1),
+      chaldeanCompound: Number(n.chaldean_compound ?? 1),
+      harmonyTone: (n.harmony_tone === "good" ? "good" : n.harmony_tone === "bad" ? "bad" : "mixed") as NumTone,
+      harmonyLabel: String(n.harmony_label ?? n.harmony ?? (n.pada ? `Pada ${n.pada}` : "—")),
+    };
+  });
   const avk = (raw.avakhada ?? {}) as Json;
   return {
     nakshatra: String(raw.nakshatra ?? "—"),
@@ -1537,6 +1757,8 @@ function normalizeBabyNamesPayload(raw: BabyNamesReportData | Json, lang: "en" |
     allPadaSyllables,
     mulank: toDigit(raw.mulank ?? 1),
     bhagyank: toDigit(raw.bhagyank ?? 1),
+    nakshatraLord: raw.nakshatra_lord ? String(raw.nakshatra_lord) : undefined,
+    rashiLord: raw.rashi_lord ? String(raw.rashi_lord) : undefined,
     suggestions,
   };
 }
@@ -1545,18 +1767,23 @@ export function BabyNamesReport({ r: rawR }: { r: BabyNamesReportData | Json }) 
   const { t, T, lang } = useI18n();
   const r = useMemo(() => normalizeBabyNamesPayload(rawR, lang), [rawR, lang]);
   const [genderFilter, setGenderFilter] = useState<"all" | "boy" | "girl">("all");
-  const [padaScope, setPadaScope] = useState<"pada" | "all">("pada");
+  const [padaScope, setPadaScope] = useState<string>("pada");
+  const [searchQ, setSearchQ] = useState("");
   const [customName, setCustomName] = useState("");
 
-  const visibleNames = useMemo(
-    () =>
-      r.suggestions.filter(
-        (n) =>
-          (genderFilter === "all" || n.gender === genderFilter) &&
-          (padaScope === "all" || n.matchesBirthPada),
-      ),
-    [r.suggestions, genderFilter, padaScope],
-  );
+  const visibleNames = useMemo(() => {
+    const q = searchQ.trim().toLowerCase();
+    return r.suggestions.filter((n) => {
+      if (genderFilter !== "all" && n.gender !== genderFilter) return false;
+      if (padaScope === "pada" && !n.matchesBirthPada) return false;
+      if (padaScope !== "pada" && padaScope !== "all" && n.syllable !== padaScope) return false;
+      if (q) {
+        const hay = `${n.nameEn} ${n.nameHi} ${n.meaningEn} ${n.meaningHi}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [r.suggestions, genderFilter, padaScope, searchQ]);
 
   const customCheck = useMemo(
     () => evaluateCustomBabyName(customName, r.primarySyllable, r.allPadaSyllables, r.mulank, r.bhagyank, lang),
@@ -1577,13 +1804,16 @@ export function BabyNamesReport({ r: rawR }: { r: BabyNamesReportData | Json }) 
           {r.allPadaSyllables.map((syl, i) => (
             <Chip
               key={`${syl}-${i}`}
-              tone={i + 1 === r.pada ? "good" : "neutral"}
-              label={`Pada ${i + 1}: ${syl}`}
+              tone={padaScope === syl || (padaScope === "pada" && i + 1 === r.pada) ? "good" : "neutral"}
+              label={`Pada ${i + 1}: ${syl}${i + 1 === r.pada ? " ★" : ""}`}
+              onPress={() => setPadaScope(syl)}
             />
           ))}
         </Chips>
         <LabelLine label={t("calc_gana")}>{`${r.gana} · ${t("calc_nadi")}: ${r.nadi} · ${t("calc_yoni")}: ${r.yoni}`}</LabelLine>
         <LabelLine label={t("calc_varna")}>{`${r.varna} · ${t("calc_paya")}: ${r.paya}`}</LabelLine>
+        {r.nakshatraLord ? <LabelLine label={t("nak_lord")}>{T(r.nakshatraLord)}</LabelLine> : null}
+        {r.rashiLord ? <LabelLine label={t("lord")}>{T(r.rashiLord)}</LabelLine> : null}
       </Block>
 
       <H3>{t("baby_custom_name")}</H3>
@@ -1607,19 +1837,26 @@ export function BabyNamesReport({ r: rawR }: { r: BabyNamesReportData | Json }) 
         value={genderFilter}
         onChange={setGenderFilter}
         segments={[
-          { value: "all", label: t("baby_gender_all") },
+          { value: "all", label: `${t("baby_gender_all")} (${r.suggestions.length})` },
           { value: "boy", label: t("baby_gender_boy") },
           { value: "girl", label: t("baby_gender_girl") },
         ]}
       />
       <SegmentedControl
         testID="baby-pada-scope"
-        value={padaScope}
-        onChange={setPadaScope}
+        value={padaScope === "all" ? "all" : "pada"}
+        onChange={(v) => setPadaScope(v)}
         segments={[
           { value: "pada", label: `${t("baby_scope_pada")} (${r.primarySyllable})` },
           { value: "all", label: `${t("baby_scope_nak")} (${r.allPadaSyllables.join(", ")})` },
         ]}
+      />
+      <TextField
+        testID="baby-search-input"
+        label={t("search")}
+        value={searchQ}
+        onChangeText={setSearchQ}
+        placeholder={lang === "hi" ? "नाम या अर्थ खोजें…" : "Filter by name or meaning…"}
       />
 
       <View testID="baby-names-list">
@@ -1630,6 +1867,7 @@ export function BabyNamesReport({ r: rawR }: { r: BabyNamesReportData | Json }) 
             title={`${lang === "hi" ? n.nameHi : n.nameEn}${lang === "hi" ? ` (${n.nameEn})` : ""}`}
             right={
               <Chips>
+                {lang === "en" && n.nameHi && n.nameHi !== n.nameEn ? <Chip tone="neutral" label={n.nameHi} /> : null}
                 <Chip tone="accent" label={n.syllable} />
                 <Chip tone={n.gender === "boy" ? "neutral" : "good"} label={t(`baby_gender_${n.gender}`)} />
               </Chips>
@@ -1657,6 +1895,10 @@ export function IshtDevataReport({ r: apiR, chart }: { r?: Json; chart?: Chart }
 
   // If caller passes /report/isht-devata JSON (`apiR`) and user hasn't picked a manual planet override
   const useApi = !!apiR && selectedPlanet === "natal";
+  const apiCards = useMemo(
+    () => (useApi && apiR ? [apiR.ishta, apiR.dharma, apiR.palana, apiR.mantra_5th].filter(Boolean) as Json[] : []),
+    [useApi, apiR],
+  );
   const r = useMemo(() => {
     if (useApi && apiR) {
       const ishta = (apiR.ishta ?? {}) as Json;
@@ -1666,19 +1908,19 @@ export function IshtDevataReport({ r: apiR, chart }: { r?: Json; chart?: Chart }
       return {
         atmakaraka: String(ak),
         karakamsaSign: String(apiR.karakamsa_sign ?? "—"),
-        twelfthSign: String(ishta.sign ?? apiR.twelfth_sign ?? "—"),
-        primaryPlanet: String(ishta.planet ?? apiR.primary_planet ?? ak),
+        twelfthSign: String(ishta.house_sign ?? ishta.sign ?? apiR.twelfth_sign ?? "—"),
+        primaryPlanet: String(ishta.indicator_planet ?? ishta.planet ?? apiR.primary_planet ?? ak),
         deity: String(lang === "hi" ? (ishta.deity_hi ?? ishta.deity ?? "—") : (ishta.deity ?? "—")),
         ruleBasis: String(lang === "hi" ? (ishta.rule_hi ?? ishta.rule ?? "") : (ishta.rule ?? apiR.note ?? "")),
         avatar: String(ishta.form ?? ishta.avatar ?? "—"),
         mantra: String(ishta.mantra ?? apiR.mantra_5th?.mantra ?? "—"),
-        stotra: String(ishta.stotra ?? "—"),
+        stotra: String(ishta.path ?? ishta.stotra ?? "—"),
         worshipDay: String(ishta.day ?? ishta.worship_day ?? "—"),
-        offering: String(ishta.offering ?? "—"),
+        offering: String(ishta.practice ?? ishta.offering ?? "—"),
         guidance: String(ishta.guidance ?? ""),
-        palanPlanet: String(palana.planet ?? "—"),
+        palanPlanet: String(palana.indicator_planet ?? palana.planet ?? "—"),
         palanDeity: String(lang === "hi" ? (palana.deity_hi ?? palana.deity ?? "—") : (palana.deity ?? "—")),
-        guruPlanet: String(dharma.planet ?? "—"),
+        guruPlanet: String(dharma.indicator_planet ?? dharma.planet ?? "—"),
         guruDeity: String(lang === "hi" ? (dharma.deity_hi ?? dharma.deity ?? "—") : (dharma.deity ?? "—")),
       };
     }
@@ -1696,16 +1938,85 @@ export function IshtDevataReport({ r: apiR, chart }: { r?: Json; chart?: Chart }
         <Stat label={t("isht_governor")} value={T(r.primaryPlanet)} />
       </StatRow>
 
-      <H2>{t("isht_title")}</H2>
-      <Block tone="accent" title={r.deity} right={<Chip tone="accent" label={T(r.primaryPlanet)} />}>
-        {r.ruleBasis ? <P>{r.ruleBasis}</P> : null}
-        <LabelLine label={t("isht_form")}>{r.avatar}</LabelLine>
-        <LabelLine label={t("num_mantra")}>{r.mantra}</LabelLine>
-        <LabelLine label={t("isht_stotra")}>{r.stotra}</LabelLine>
-        <LabelLine label={t("isht_day")}>{r.worshipDay}</LabelLine>
-        <LabelLine label={t("isht_offering")}>{r.offering}</LabelLine>
-        {r.guidance ? <P>{r.guidance}</P> : null}
-      </Block>
+      {apiCards.length > 0 ? (
+        <>
+          <H2>{t("isht_title")}</H2>
+          {apiCards.map((dv: Json, idx: number) => (
+            <Block
+              key={dv.key ?? idx}
+              tone={dv.key === "ishta" || idx === 0 ? "accent" : "neutral"}
+              title={`${dv.title ? `${dv.title} — ` : ""}${dv.deity ?? "—"}`}
+              right={dv.avatar ? <Chip tone="accent" label={String(dv.avatar)} /> : dv.planet ? <Chip tone="neutral" label={T(dv.planet)} /> : undefined}
+            >
+              {dv.subtitle ? <Note>{dv.subtitle}</Note> : null}
+              {dv.house_sign ? (
+                <LabelLine label={t("determining_house") || "House"}>
+                  {`${dv.chart_source ?? ""} ${T(dv.house_sign)}${dv.house_lord ? ` (${t("lord")}: ${T(dv.house_lord)})` : ""}`}
+                </LabelLine>
+              ) : null}
+              {dv.indicator_planet ? (
+                <LabelLine label={t("determined_by") || "Indicator"}>
+                  {dv.occupants?.length
+                    ? `${dv.occupants.map(T).join(", ")} (${T(dv.indicator_planet)})`
+                    : T(dv.indicator_planet)}
+                </LabelLine>
+              ) : null}
+              {dv.mantra ? <LabelLine label={t("num_mantra")}>{dv.mantra}</LabelLine> : null}
+              {dv.path ? <LabelLine label={t("isht_stotra")}>{dv.path}</LabelLine> : null}
+              {dv.day ? <LabelLine label={t("isht_day")}>{dv.day}</LabelLine> : null}
+              {dv.practice ? <Note>{dv.practice}</Note> : null}
+              {dv.shloka ? <Note>{dv.shloka}</Note> : null}
+            </Block>
+          ))}
+          {Array.isArray(apiR?.swamsa_houses) && apiR.swamsa_houses.length > 0 && (
+            <>
+              <H3>{t("swamsa_houses")}</H3>
+              <DataTable
+                scroll
+                rows={apiR.swamsa_houses}
+                rowKey={(h: Json) => String(h.house)}
+                highlight={(h: Json) => h.house === 12 || h.house === 9}
+                columns={[
+                  {
+                    key: "h",
+                    label: t("house"),
+                    width: 120,
+                    render: (h: Json) => (
+                      <Text weight="semibold">
+                        {h.house}{h.house === 12 ? ` (${t("ishta_house") || "Ishta"})` : h.house === 9 ? ` (${t("dharma_house") || "Dharma"})` : ""}
+                      </Text>
+                    ),
+                  },
+                  { key: "s", label: t("sign"), width: 108, render: (h: Json) => T(h.sign) },
+                  { key: "l", label: t("lord"), width: 100, render: (h: Json) => T(h.lord) },
+                  { key: "o", label: `${t("occupants")} (D9)`, width: 160, render: (h: Json) => (h.planets ?? []).map(T).join(", ") || "—" },
+                ]}
+              />
+            </>
+          )}
+          {apiR?.source ? <Note>{apiR.source}</Note> : null}
+        </>
+      ) : (
+        <>
+          <H2>{t("isht_title")}</H2>
+          <Block tone="accent" title={r.deity} right={<Chip tone="accent" label={T(r.primaryPlanet)} />}>
+            {r.ruleBasis ? <P>{r.ruleBasis}</P> : null}
+            <LabelLine label={t("isht_form")}>{r.avatar}</LabelLine>
+            <LabelLine label={t("num_mantra")}>{r.mantra}</LabelLine>
+            <LabelLine label={t("isht_stotra")}>{r.stotra}</LabelLine>
+            <LabelLine label={t("isht_day")}>{r.worshipDay}</LabelLine>
+            <LabelLine label={t("isht_offering")}>{r.offering}</LabelLine>
+            {r.guidance ? <P>{r.guidance}</P> : null}
+          </Block>
+
+          <Block tone="neutral" title={t("isht_palan")} right={<Chip tone="neutral" label={T(r.palanPlanet)} />}>
+            <P>{r.palanDeity}</P>
+          </Block>
+          <Block tone="neutral" title={t("isht_guru")} right={<Chip tone="neutral" label={T(r.guruPlanet)} />}>
+            <P>{r.guruDeity}</P>
+          </Block>
+        </>
+      )}
 
       {chart && (
         <>
@@ -1722,13 +2033,6 @@ export function IshtDevataReport({ r: apiR, chart }: { r?: Json; chart?: Chart }
           />
         </>
       )}
-
-      <Block tone="neutral" title={t("isht_palan")} right={<Chip tone="neutral" label={T(r.palanPlanet)} />}>
-        <P>{r.palanDeity}</P>
-      </Block>
-      <Block tone="neutral" title={t("isht_guru")} right={<Chip tone="neutral" label={T(r.guruPlanet)} />}>
-        <P>{r.guruDeity}</P>
-      </Block>
     </View>
   );
 }

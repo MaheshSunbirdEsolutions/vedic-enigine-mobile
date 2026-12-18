@@ -13,4 +13,8 @@ export const kundliEndpoints = (c: HttpClient) => ({
   create: (k: Kundli) => c.request<Kundli>("/kundlis", { method: "POST", body: k }),
   update: (id: string, k: Kundli) => c.request<Kundli>(`/kundlis/${encodeURIComponent(id)}`, { method: "PUT", body: k }),
   remove: (id: string) => c.request<{ deleted: string }>(`/kundlis/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  exportAll: (o: Opt = {}) =>
+    c.request<Kundli[]>("/kundlis/export", { signal: o.signal, timeoutMs: o.timeoutMs ?? READ_TIMEOUT_MS }),
+  importAll: (kundlis: Kundli[]) =>
+    c.request<{ imported: number }>("/kundlis/import", { method: "POST", body: kundlis }),
 });

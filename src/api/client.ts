@@ -105,7 +105,11 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
     }
     if (!text) return undefined as T;
     try {
-      return JSON.parse(text) as T;
+      const parsed = JSON.parse(text) as T;
+      if (typeof __DEV__ !== "undefined" && __DEV__) {
+        // console.log(`[API] ${method} ${path} (${res.status})`, parsed);
+      }
+      return parsed;
     } catch (cause) {
       throw new ApiError({ kind: "parse", path, status: res.status, detail: text.slice(0, 120), cause });
     }
