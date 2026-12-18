@@ -179,14 +179,14 @@ export function ReportsTab({ kundli }: { kundli: Kundli }) {
                 {rep === "babynames" && <BabyNamesReport r={r} />}
                 {rep === "ishtdevata" && <IshtDevataReport r={r} chart={chart} />}
                 {rep === "healthindex" && <HealthIndexReport r={r} />}
-                {rep === "ascendant" && <AscendantReport r={r} />}
+                {rep === "ascendant" && <AscendantReport r={r} chart={chart} />}
                 {rep === "moonsign" && <MoonSignReport r={r} chart={chart} />}
-                {rep === "love" && <LoveHoroscopeReport r={r} />}
-                {rep === "career" && <CareerHoroscopeReport r={r} />}
+                {rep === "love" && <LoveHoroscopeReport r={r} chart={chart} />}
+                {rep === "career" && <CareerHoroscopeReport r={r} chart={chart} />}
                 {rep === "nature" && <NatureHoroscopeReport r={r} />}
                 {rep === "keypoints" && <KeyPointsReport r={r} />}
                 {rep === "planets" && <PlanetsConsiderationReport r={r} />}
-                {rep === "brihat" && <BrihatKundliReport r={r} />}
+                {rep === "brihat" && <BrihatKundliReport r={r} chart={chart} books={books} onYear={setYear} />}
                 {rep === "tirtha" && <TirthaReport r={r} />}
                 {rep === "bhrigu" && <BhriguReport r={r} books={books} />}
                 {rep === "parihara" && <DoshaPariharaReport r={r} chart={chart} />}

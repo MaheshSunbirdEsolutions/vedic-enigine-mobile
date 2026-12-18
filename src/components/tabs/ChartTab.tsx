@@ -13,7 +13,7 @@ import { todayIn } from "@/domain/birth";
 import { labelsBySign, placementsFor, retrogrades, SHODASHVARGA_CHARTS, signIndex, SIGNS } from "@/domain/chart";
 import { buildCharDasha, buildYoginiDasha } from "@/domain/altDashas";
 import { BAV_PLANETS, computeAshtakavarga, type BavPlanet, type PrastharaRow } from "@/domain/ashtakavarga";
-import { computeBhavMadhyaAspects, type BhavMadhyaAspectRow } from "@/domain/bhavMadhyaAspects";
+import { computeBhavMadhyaAspects } from "@/domain/bhavMadhyaAspects";
 import { computeChalit, type ChalitBhavRow } from "@/domain/chalit";
 import {
   computeFriendshipTable, FRIENDSHIP_PLANETS, relationTone, type FriendshipMode, type FriendshipRow,
@@ -21,7 +21,7 @@ import {
 import { computeLalKitabChart, type LalKitabChartResult, type LalKitabPlanetRow } from "@/domain/lalKitabChart";
 import { computeJaiminiCharts, type ArudhaPadaRow, type JaiminiChartsResult, type KarakaRow } from "@/domain/jaiminiCharts";
 import { computeShadBhavBala, type BhavBalaRow, type ShadBalaRow, type ShadBhavBalaResult } from "@/domain/shadbala";
-import { computeWesternSystem, type WesternPlanetAspect, type WesternPoint } from "@/domain/western";
+import { computeWesternSystem, type WesternPoint } from "@/domain/western";
 import { dignityTone } from "@/domain/tone";
 import { useChartDetails, useDailyReport, useKpReport } from "@/hooks/useAstro";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -163,18 +163,32 @@ export function ChartTab({
       ),
     },
     { key: "n", label: t("nakshatra"), width: 150, render: (r) => `${T(r.p.nakshatra.name)} (${r.p.nakshatra.pada})` },
+    { key: "nl", label: "Nak. Lord", width: 98, render: (r) => r.p.nakshatra.lord ? T(r.p.nakshatra.lord) : "—" },
     {
       key: "h",
       label: t("house"),
+      width: 72,
+      render: (r) => String(r.p.house),
+    },
+    {
+      key: "ch",
+      label: "Chalit House",
       width: 96,
+      render: (r) => typeof r.p.chalit_house === "number" ? String(r.p.chalit_house) : "—",
+    },
+    {
+      key: "chh",
+      label: "Chandra House",
+      width: 108,
       render: (r) => {
-        const ch = r.p.chalit_house;
-        const shifted = typeof ch === "number" && ch !== r.p.house;
-        return shifted ? `${r.p.house} (${t("chalit_short")}: ${ch})` : String(r.p.house);
+        const moonIdx = chart.planets.Moon?.sign_index;
+        return typeof moonIdx === "number" ? String(((r.p.sign_index - moonIdx + 12) % 12) + 1) : "—";
       },
     },
     { key: "d", label: t("dignity"), width: 124, render: (r) => r.p.dignity === "n/a" ? "—" : <Chip tone={dignityTone(r.p.dignity)} label={T(r.p.dignity)} /> },
-  ], [t, T, styles.b, styles.cellText, mark]);
+    { key: "d9", label: "D9", width: 98, render: (r) => chart.vargas?.D9?.planets?.[r.name] ? T(chart.vargas.D9.planets[r.name]) : "—" },
+    { key: "d10", label: "D10", width: 98, render: (r) => chart.vargas?.D10?.planets?.[r.name] ? T(chart.vargas.D10.planets[r.name]) : "—" },
+  ], [t, T, styles.b, styles.cellText, mark, chart.vargas, chart.planets.Moon?.sign_index]);
 
   const houseCols = useMemo<Column<HouseRow>[]>(() => [
     { key: "h", label: t("house"), width: 64, render: (h) => String(h.house) },
@@ -284,82 +298,81 @@ export function ChartTab({
   ], [t, T, styles.b, styles.cellText]);
 
   const westernPlanetCols = useMemo<Column<WesternPoint>[]>(() => [
-    { key: "g", label: t("graha"), width: 96, render: (r) => <Text style={styles.b}>{T(r.name)}{r.retrograde ? ` ${mark}` : ""}</Text> },
-    {
-      key: "s",
-      label: t("sign"),
-      width: 112,
-      render: (r) => (
-        <View>
-          <Text style={styles.cellText}>{T(r.sign)}</Text>
-          <Text variant="small">{r.degreeInSign}</Text>
-        </View>
-      ),
-    },
+    { key: "g", label: t("graha"), width: 96, render: (r) => <Text style={styles.b}>{T(r.name)}</Text> },
+    { key: "s", label: t("sign"), width: 108, render: (r) => T(r.sign) },
+    { key: "deg", label: "Degree", width: 98, render: (r) => r.degreeInSign },
     { key: "h", label: t("house"), width: 64, render: (r) => String(r.house) },
     {
       key: "em",
-      label: t("western_elements"),
+      label: "Element / Mode",
       width: 150,
       render: (r) => `${t(`elem_${r.element}`)} · ${t(`mod_${r.modality}`)}`,
     },
-  ], [t, T, styles.b, styles.cellText, mark]);
-
-  const westernAspectCols = useMemo<Column<WesternPlanetAspect>[]>(() => [
     {
-      key: "p",
-      label: t("western_planets"),
-      width: 150,
-      render: (r) => <Text style={styles.b}>{`${T(r.planetA)} – ${T(r.planetB)}`}</Text>,
+      key: "st",
+      label: "Status",
+      width: 108,
+      render: (r) => <Chip tone={r.retrograde ? "mixed" : "good"} label={r.retrograde ? "Retrograde" : "Direct"} />,
     },
-    {
-      key: "a",
-      label: t("orb_aspects"),
-      width: 120,
-      render: (r) => <Chip tone={r.tone} label={t(r.aspectKey)} />,
-    },
-    { key: "o", label: "Orb", width: 78, render: (r) => r.orbText },
   ], [t, T, styles.b]);
 
-  const bhavAspectCols = useMemo<Column<BhavMadhyaAspectRow>[]>(() => [
+  type BhavAspectFlatRow = {
+    key: string;
+    house: number;
+    midpoint: string;
+    planet: string;
+    planetSign: string;
+    aspect: string;
+    orb: string;
+    tone: "good" | "bad" | "mixed" | "neutral" | "accent";
+    status: string;
+  };
+
+  const bhavAspectFlatRows = useMemo<BhavAspectFlatRow[]>(() => {
+    const out: BhavAspectFlatRow[] = [];
+    for (const r of bhavAspects) {
+      const midpoint = `${T(r.sign)} ${r.degreeInSign}`;
+      for (const a of r.orbAspects) {
+        const p = chart.planets[a.planet];
+        out.push({
+          key: `${r.house}-orb-${a.planet}-${a.aspectKey}`,
+          house: r.house,
+          midpoint,
+          planet: a.planet,
+          planetSign: p ? `${T(p.sign)} (House ${p.house})` : "—",
+          aspect: t(a.aspectKey),
+          orb: a.orbText,
+          tone: a.tone,
+          status: a.tone === "good" ? "favorable" : a.tone === "bad" ? "challenging" : a.tone === "mixed" ? "mixed" : "neutral",
+        });
+      }
+      for (const d of r.vedicDrishti) {
+        const p = chart.planets[d.planet];
+        out.push({
+          key: `${r.house}-vd-${d.planet}`,
+          house: r.house,
+          midpoint,
+          planet: d.planet,
+          planetSign: p ? `${T(p.sign)} (House ${p.house})` : "—",
+          aspect: "Vedic Drishti",
+          orb: "—",
+          tone: "mixed",
+          status: "mixed",
+        });
+      }
+    }
+    return out;
+  }, [bhavAspects, chart.planets, t, T]);
+
+  const bhavAspectCols = useMemo<Column<BhavAspectFlatRow>[]>(() => [
     { key: "h", label: t("house"), width: 52, render: (r) => <Text style={styles.b}>{String(r.house)}</Text> },
-    {
-      key: "bm",
-      label: t("bhav_madhya"),
-      width: 112,
-      render: (r) => (
-        <View>
-          <Text style={styles.cellText}>{T(r.sign)}</Text>
-          <Text variant="small">{r.degreeInSign}</Text>
-        </View>
-      ),
-    },
-    {
-      key: "vd",
-      label: t("vedic_drishti"),
-      width: 148,
-      render: (r) => (
-        r.vedicDrishti.length > 0
-          ? r.vedicDrishti.map((d) => `${T(d.planet)} (${d.aspectHouse})`).join(", ")
-          : <Text style={styles.muted}>—</Text>
-      ),
-    },
-    {
-      key: "orb",
-      label: t("orb_aspects"),
-      width: 210,
-      render: (r) => (
-        r.orbAspects.length > 0 ? (
-          <View style={styles.chips}>
-            {r.orbAspects.map((a) => (
-              <Chip key={`${r.house}-${a.planet}`} tone={a.tone}
-                label={`${T(a.planet)} ${t(a.aspectKey)} ${a.orbText}`} />
-            ))}
-          </View>
-        ) : <Text style={styles.muted}>—</Text>
-      ),
-    },
-  ], [t, T, styles.b, styles.cellText, styles.muted, styles.chips]);
+    { key: "bm", label: "Midpoint (Madhya)", width: 150, render: (r) => r.midpoint },
+    { key: "g", label: t("graha"), width: 92, render: (r) => <Text style={styles.b}>{T(r.planet)}</Text> },
+    { key: "s", label: t("sign"), width: 145, render: (r) => r.planetSign },
+    { key: "a", label: "Aspect", width: 112, render: (r) => r.aspect },
+    { key: "o", label: "Orb", width: 88, render: (r) => r.orb },
+    { key: "st", label: "Status", width: 112, render: (r) => <Chip tone={r.tone} label={r.status} /> },
+  ], [t, T, styles.b]);
 
   return (
     <View testID="chart-tab">
@@ -420,7 +433,7 @@ export function ChartTab({
           D9: { title: stripDivisionPrefix(t("d9")), lagna: d9.lagna, ascLabel: t("asc"), centreLabel: t("rashi"), bySign: d9Labels },
         };
         const visible: ChartKind[] =
-          view === "lagna_chandra" ? ["D1", "Chandra"] : view === "d9" ? ["D9"] : ["D1", "Chandra", "D9"];
+          view === "lagna_chandra" ? ["D1", "Chandra", "D9"] : view === "d9" ? ["D9"] : ["D1", "Chandra", "D9"];
         return visible.map((kind) => {
           const cfg = chartMap[kind];
           return (
@@ -436,14 +449,54 @@ export function ChartTab({
       {showAshtak && (
         <View testID="ashtakavarga-section">
           <Section title={t("chart_ashtakavarga")}>
+            <Card title="Sarvashtakavarga – bindus per sign">
+              <KundliChart
+                testID="chart-sav"
+                variant={style}
+                lagna={d1.lagna}
+                ascLabel={t("asc")}
+                centreLabel="SAV"
+                signLabel={signShort}
+                bySign={ashtak.sav.map((v) => [String(v)])}
+              />
+            </Card>
             <DataTable scroll columns={ashtakCols} rows={ashtak.summary}
               rowKey={(r) => r.contributor} highlight={(r) => Boolean(r.isSummary)} />
+            <Section title="Houses (whole sign)">
+              <DataTable
+                scroll
+                columns={[
+                  { key: "h", label: t("house"), width: 64, render: (h) => <Text style={styles.b}>{String(h.house)}</Text> },
+                  { key: "s", label: t("sign"), width: 108, render: (h) => T(h.sign) },
+                  { key: "l", label: t("lord"), width: 100, render: (h) => T(h.lord) },
+                  { key: "b", label: "SAV Bindus", width: 96, render: (h) => <Text style={styles.b}>{String(h.bindus)}</Text> },
+                  {
+                    key: "st",
+                    label: "Status",
+                    width: 140,
+                    render: (h) => (
+                      <Chip
+                        tone={h.bindus >= 30 ? "good" : h.bindus >= 25 ? "mixed" : "bad"}
+                        label={h.bindus >= 30 ? "Strong (≥30)" : h.bindus >= 25 ? "Balanced (25–29)" : "Weak (<25)"}
+                      />
+                    ),
+                  },
+                ]}
+                rows={chart.houses.map((h) => ({
+                  house: h.house,
+                  sign: h.sign,
+                  lord: h.lord,
+                  bindus: ashtak.sav[(d1.lagna + h.house - 1) % 12] ?? 0,
+                }))}
+                rowKey={(h) => String(h.house)}
+              />
+            </Section>
           </Section>
         </View>
       )}
       {showFriendship && <ChartFriendshipSection rows={friendshipRows} />}
       {showShadbala && <ChartShadbalaSection res={shadBhav} />}
-      {showLalKitab && <ChartLalKitabSection data={lkChart} style={style} bySign={lkLabels} signLabel={signShort} />}
+      {showLalKitab && <ChartLalKitabSection data={lkChart} style={style} bySign={lkLabels} signLabel={signShort} birthIso={birthIso} />}
       {showKarakamsaArudha && (
         <ChartKarakamsaArudhaSection
           data={jaiminiCharts}
@@ -466,7 +519,7 @@ export function ChartTab({
       {showBhavAspects && (
         <View testID="bhav-aspects-section">
           <Section title={t("bhav_aspects_title")}>
-            <DataTable scroll columns={bhavAspectCols} rows={bhavAspects} rowKey={(r) => String(r.house)} />
+            <DataTable scroll columns={bhavAspectCols} rows={bhavAspectFlatRows} rowKey={(r) => r.key} />
           </Section>
         </View>
       )}
@@ -486,6 +539,27 @@ export function ChartTab({
                 </Card>
               ))}
             </View>
+            <Section title="All divisional charts (planet signs)">
+              <DataTable
+                scroll
+                columns={[
+                  { key: "g", label: t("graha"), width: 88, render: (r: { planet: string }) => <Text style={styles.b}>{r.planet === "Lagna" ? t("asc") : T(r.planet)}</Text> },
+                  ...SHODASHVARGA_CHARTS.map((v) => ({
+                    key: v,
+                    label: v,
+                    width: 64,
+                    render: (r: { planet: string }) => {
+                      const sign = v === "D1"
+                        ? (r.planet === "Lagna" ? chart.lagna.sign : chart.planets[r.planet]?.sign)
+                        : (r.planet === "Lagna" ? chart.vargas?.[v]?.lagna : chart.vargas?.[v]?.planets?.[r.planet]);
+                      return sign ? abbr(sign) : "—";
+                    },
+                  })),
+                ]}
+                rows={["Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"].map((planet) => ({ planet }))}
+                rowKey={(r) => r.planet}
+              />
+            </Section>
           </Section>
         </View>
       )}
@@ -527,6 +601,7 @@ export function ChartTab({
         <ChartUpagrahaSection
           upagraha={details?.upagraha}
           d1={d1}
+          moonLagna={chandra.lagna}
           d1BySign={d1Labels}
           style={style}
           signLabel={signShort}
@@ -570,21 +645,91 @@ export function ChartTab({
                   retroMark={mark}
                 />
               </Card>
-              <View style={styles.chips}>
-                {(["Fire", "Earth", "Air", "Water"] as const).map((el) => (
-                  <Chip key={el} tone="neutral" label={`${t(`elem_${el}`)}: ${western.elements[el]}`} />
-                ))}
-                {(["Cardinal", "Fixed", "Mutable"] as const).map((md) => (
-                  <Chip key={md} tone="accent" label={`${t(`mod_${md}`)}: ${western.modalities[md]}`} />
-                ))}
-              </View>
+              {(() => {
+                const total = western.planets.length || 1;
+                const renderBar = (label: string, count: number) => {
+                  const pct = Math.round((count / total) * 100);
+                  return (
+                    <View key={label} style={{ gap: 4 }}>
+                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                        <Text variant="small">{label}</Text>
+                        <Text variant="small" style={styles.b}>{`${count} (${pct}%)`}</Text>
+                      </View>
+                      <View style={{ height: 6, borderRadius: 3, backgroundColor: "#EFE6DE", overflow: "hidden" }}>
+                        <View style={{ height: 6, width: `${pct}%`, backgroundColor: "#8C2D19", borderRadius: 3 }} />
+                      </View>
+                    </View>
+                  );
+                };
+                const hemi = apiW?.hemispheres;
+                return (
+                  <>
+                    <Card title="Element Balance">
+                      <View style={{ gap: 10 }}>
+                        {(["Fire", "Earth", "Air", "Water"] as const).map((el) => renderBar(t(`elem_${el}`), western.elements[el]))}
+                      </View>
+                    </Card>
+                    <Card title="Modality & Hemisphere Emphasis">
+                      <View style={{ gap: 10 }}>
+                        {(["Cardinal", "Fixed", "Mutable"] as const).map((md) => renderBar(t(`mod_${md}`), western.modalities[md]))}
+                        {hemi ? (
+                          <Text variant="small" style={styles.muted}>
+                            {`East ${hemi.east ?? 0} / West ${hemi.west ?? 0} · North (Below) ${hemi.north ?? 0} / South (Above) ${hemi.south ?? 0}`}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </Card>
+                  </>
+                );
+              })()}
               <DataTable scroll columns={westernPlanetCols} rows={western.planets} rowKey={(r) => r.name} />
+              <Section title="Bhava Chalit Cusps (Sripati)">
+                <DataTable
+                  scroll
+                  columns={[
+                    { key: "h", label: t("house"), width: 64, render: (r) => <Text style={styles.b}>{String(r.house)}</Text> },
+                    { key: "s", label: t("sign"), width: 108, render: (r) => T(r.midSign) },
+                    { key: "deg", label: "Degree", width: 98, render: (r) => r.midDeg },
+                    { key: "l", label: t("lord"), width: 98, render: (r) => T(chart.houses[r.house - 1]?.lord ?? "") || "—" },
+                    {
+                      key: "p",
+                      label: "Planets in it",
+                      width: 180,
+                      render: (r) => {
+                        const list = western.planets.filter((p) => p.house === r.house).map((p) => T(p.name));
+                        return list.length > 0 ? list.join(", ") : "—";
+                      },
+                    },
+                  ]}
+                  rows={chalit.rows}
+                  rowKey={(r) => String(r.house)}
+                />
+              </Section>
               {western.aspects.length > 0 && (
-                <>
-                  <Text variant="heading" style={styles.subhead}>{t("western_aspects")}</Text>
-                  <DataTable scroll columns={westernAspectCols} rows={western.aspects}
-                    rowKey={(r) => `${r.planetA}-${r.planetB}`} />
-                </>
+                <Section title="Aspect">
+                  <DataTable
+                    scroll
+                    columns={[
+                      { key: "p1", label: "Graha 1", width: 104, render: (r) => <Text style={styles.b}>{T(r.planetA)}</Text> },
+                      { key: "a", label: "Aspect", width: 112, render: (r) => t(r.aspectKey) },
+                      { key: "p2", label: "Graha 2", width: 104, render: (r) => <Text style={styles.b}>{T(r.planetB)}</Text> },
+                      { key: "o", label: "Orb", width: 84, render: (r) => r.orbText },
+                      {
+                        key: "st",
+                        label: "Status",
+                        width: 112,
+                        render: (r) => (
+                          <Chip
+                            tone={r.tone}
+                            label={r.tone === "good" ? "favorable" : r.tone === "bad" ? "challenging" : r.tone === "mixed" ? "mixed" : "neutral"}
+                          />
+                        ),
+                      },
+                    ]}
+                    rows={western.aspects}
+                    rowKey={(r) => `${r.planetA}-${r.planetB}`}
+                  />
+                </Section>
               )}
             </Section>
           </View>
@@ -614,6 +759,17 @@ export function ChartTab({
                 bySign={chalitLabels}
               />
             </Card>
+            <Card title={t("d1")}>
+              <KundliChart
+                testID="chart-chalit-rashi"
+                variant={style}
+                lagna={d1.lagna}
+                ascLabel={t("asc")}
+                centreLabel={t("rashi")}
+                signLabel={signShort}
+                bySign={d1Labels}
+              />
+            </Card>
             {chalit.shifts.length > 0 && (
               <View style={styles.chips}>
                 <Text variant="small" style={styles.muted}>{t("chalit_shifts")}:</Text>
@@ -622,7 +778,32 @@ export function ChartTab({
                 ))}
               </View>
             )}
-            <DataTable scroll columns={chalitCols} rows={chalit.rows} rowKey={(r) => String(r.house)} />
+            <Section title="Bhava Chalit Cusps (Sripati)">
+              <DataTable scroll columns={chalitCols} rows={chalit.rows} rowKey={(r) => String(r.house)} />
+            </Section>
+            <Section title="Chalit House — Planetary positions">
+              <DataTable
+                scroll
+                columns={[
+                  { key: "g", label: t("graha"), width: 92, render: (r) => <Text style={styles.b}>{T(r.name)}{r.retro ? ` ${mark}` : ""}</Text> },
+                  { key: "s", label: t("sign"), width: 108, render: (r) => T(r.p.sign) },
+                  { key: "deg", label: "Degree", width: 98, render: (r) => r.p.degree_in_sign },
+                  { key: "rh", label: "Rashi H", width: 76, render: (r) => String(r.p.house) },
+                  { key: "ch", label: "Chalit H", width: 76, render: (r) => typeof r.p.chalit_house === "number" ? String(r.p.chalit_house) : "—" },
+                  {
+                    key: "st",
+                    label: "Status",
+                    width: 96,
+                    render: (r) => {
+                      const shifted = typeof r.p.chalit_house === "number" && r.p.chalit_house !== r.p.house;
+                      return <Chip tone={shifted ? "mixed" : "good"} label={shifted ? "Shifted" : "Same"} />;
+                    },
+                  },
+                ]}
+                rows={rows}
+                rowKey={(r) => r.name}
+              />
+            </Section>
           </Section>
         </View>
       )}
@@ -748,17 +929,18 @@ const ChartAstroSketchSection = memo(function ChartAstroSketchSection({
 });
 
 const ChartUpagrahaSection = memo(function ChartUpagrahaSection({
-  upagraha, d1, d1BySign, style, signLabel, loading,
+  upagraha, d1, moonLagna, d1BySign, style, signLabel, loading,
 }: {
   upagraha?: Record<string, unknown>;
   d1: { lagna: number; planets: Record<string, number> };
+  moonLagna: number;
   d1BySign: string[][];
   style: ChartStyle;
   signLabel: (s: string) => string;
   loading: boolean;
 }) {
   const styles = useStyles();
-  const { t, T, abbr } = useI18n();
+  const { t, T } = useI18n();
   const rows = useMemo(
     () =>
       ((upagraha?.upagrahas ?? upagraha?.planets ?? []) as {
@@ -805,26 +987,59 @@ const ChartUpagrahaSection = memo(function ChartUpagrahaSection({
     );
   }
 
-  const cols: Column<(typeof rows)[number]>[] = [
-    { key: "n", label: t("graha"), width: 100, render: (r) => <Text style={styles.b}>{r.name}</Text> },
-    { key: "c", label: t("category") || "Type", width: 92, render: (r) => r.category ?? "—" },
+  const cols: Column<Json>[] = [
     {
-      key: "s",
-      label: t("sign"),
-      width: 112,
+      key: "n",
+      label: "Satellite (Upagraha)",
+      width: 210,
       render: (r) => (
         <View>
-          <Text style={styles.cellText}>{T(r.sign)}</Text>
-          {r.degree_in_sign ? <Text variant="small">{r.degree_in_sign}</Text> : null}
+          <Text style={styles.b}>{r.name}</Text>
+          {r.meaning || r.description ? <Text variant="small" style={styles.muted}>{r.meaning ?? r.description}</Text> : null}
         </View>
       ),
     },
-    { key: "h", label: t("house"), width: 58, render: (r) => String(r.house ?? "—") },
+    { key: "c", label: "Group", width: 100, render: (r) => <Chip tone="neutral" label={r.category ?? r.group ?? "—"} /> },
+    { key: "s", label: t("sign"), width: 96, render: (r) => T(r.sign) },
+    { key: "deg", label: "Degree", width: 92, render: (r) => r.degree_in_sign ?? "—" },
     {
-      key: "conj",
-      label: t("conjunctions") || "Conjunctions",
-      width: 120,
-      render: (r) => (r.conjunctions ?? []).map(abbr).join(", ") || "—",
+      key: "nak",
+      label: t("nakshatra"),
+      width: 145,
+      render: (r) => {
+        const nName = typeof r.nakshatra === "string" ? r.nakshatra : r.nakshatra?.name;
+        const nPada = r.pada ?? (typeof r.nakshatra === "object" ? r.nakshatra?.pada : undefined);
+        return nName ? `${T(nName)}${nPada != null ? ` (${nPada})` : ""}` : "—";
+      },
+    },
+    {
+      key: "h",
+      label: "From Lagna",
+      width: 88,
+      render: (r) => {
+        const h = r.from_lagna ?? r.house ?? (r.sign ? ((signIndex(r.sign) - d1.lagna + 12) % 12) + 1 : null);
+        return <Text style={styles.b}>{h ? `H${h}` : "—"}</Text>;
+      },
+    },
+    {
+      key: "mh",
+      label: "From Moon",
+      width: 88,
+      render: (r) => {
+        const mh = r.from_moon ?? r.moon_house ?? (r.sign ? ((signIndex(r.sign) - moonLagna + 12) % 12) + 1 : null);
+        return mh ? `H${mh}` : "—";
+      },
+    },
+    { key: "ft", label: "Formula / Time", width: 155, render: (r) => r.formula ?? r.time ?? "—" },
+    {
+      key: "st",
+      label: "Status",
+      width: 108,
+      render: (r) => {
+        const nat = String(r.nature ?? r.status ?? "").toLowerCase();
+        const tone = nat === "favorable" || nat === "good" ? "good" : nat === "mixed" ? "mixed" : nat ? "bad" : "neutral";
+        return <Chip tone={tone} label={r.nature ?? r.status ?? "—"} />;
+      },
     },
   ];
 
@@ -836,7 +1051,33 @@ const ChartUpagrahaSection = memo(function ChartUpagrahaSection({
           <View style={{ height: 10 }} />
           <KundliChart testID="chart-upagraha-overlay" variant={style} lagna={d1.lagna} ascLabel={t("asc")} centreLabel="D1+U" signLabel={signLabel} bySign={combinedBySign} />
         </Card>
-        <DataTable scroll columns={cols} rows={rows} rowKey={(r) => r.name} />
+        <DataTable scroll columns={cols} rows={rows as Json[]} rowKey={(r) => r.name} />
+        {(() => {
+          const conjRows = rows
+            .map((r) => {
+              const sIdx = signIndex(r.sign);
+              const list = (r.conjunctions && r.conjunctions.length > 0)
+                ? r.conjunctions
+                : Object.entries(d1.planets)
+                    .filter(([, pSign]) => pSign === sIdx)
+                    .map(([pName]) => pName);
+              return { r, list };
+            })
+            .filter(({ list }) => list.length > 0);
+          if (conjRows.length === 0) return null;
+          return (
+            <Card title="Natal Planet Conjunctions with Upagrahas">
+              <View style={{ gap: 6 }}>
+                {conjRows.map(({ r, list }) => (
+                  <Text key={r.name} variant="small">
+                    <Text style={styles.b}>{r.name}</Text>
+                    {` (${T(r.sign)}, H${r.house ?? ((signIndex(r.sign) - d1.lagna + 12) % 12) + 1}): ${list.map((p: string) => T(p)).join(", ")}`}
+                  </Text>
+                ))}
+              </View>
+            </Card>
+          );
+        })()}
       </Section>
     </View>
   );
@@ -847,39 +1088,27 @@ const ChartLalKitabSection = memo(function ChartLalKitabSection({
   style,
   bySign,
   signLabel,
+  birthIso,
 }: {
   data: LalKitabChartResult;
   style: ChartStyle;
   bySign: string[][];
   signLabel: (sign: string) => string;
+  birthIso?: string;
 }) {
   const styles = useStyles();
   const { t, T } = useI18n();
 
+  const age = birthIso ? Math.max(1, new Date().getFullYear() - new Date(birthIso).getFullYear() + 1) : undefined;
+
   const cols = useMemo<Column<LalKitabPlanetRow>[]>(() => [
     { key: "g", label: t("graha"), width: 92, render: (r) => <Text style={styles.b}>{T(r.planet)}</Text> },
-    {
-      key: "h",
-      label: t("house"),
-      width: 112,
-      render: (r) => (
-        <View style={styles.chips}>
-          <Text style={styles.b}>{String(r.house)}</Text>
-          {r.isPakkaGhar ? <Chip tone="good" label={t("pakka")} /> : null}
-        </View>
-      ),
-    },
-    { key: "fs", label: t("lk_fixed_sign"), width: 102, render: (r) => T(r.fixedSign) },
-    { key: "pk", label: t("lk_pakka_houses"), width: 92, render: (r) => r.pakkaHouses.join(", ") },
-    { key: "s", label: t("sign"), width: 102, render: (r) => T(r.vedicSign) },
-    {
-      key: "d",
-      label: t("dignity"),
-      width: 112,
-      render: (r) => (r.dignity === "n/a" ? "—" : <Chip tone={dignityTone(r.dignity)} label={T(r.dignity)} />),
-    },
-    { key: "w", label: t("occupants"), width: 120, render: (r) => r.companions.map(T).join(", ") || "—" },
-  ], [t, T, styles.b, styles.chips]);
+    { key: "h", label: "Natal House", width: 100, render: (r) => <Text style={styles.b}>{`House ${r.house}`}</Text> },
+    { key: "vp", label: `Varshphal House${age ? ` (${age})` : ""}`, width: 140, render: (r) => `House ${r.house}` },
+    { key: "pk", label: "Pakka Ghar", width: 130, render: (r) => r.pakkaHouses.map((h) => `House ${h}`).join(", ") },
+    { key: "s", label: "Sign (D1)", width: 108, render: (r) => T(r.vedicSign) },
+    { key: "w", label: "Lal Kitab Theme", width: 180, render: (r) => r.companions.map(T).join(", ") || "—" },
+  ], [t, T, styles.b, age]);
 
   return (
     <View testID="lal-kitab-section">
@@ -895,10 +1124,68 @@ const ChartLalKitabSection = memo(function ChartLalKitabSection({
             bySign={bySign}
           />
         </Card>
+        <Card title={`Varshphal chart (Running year of age ${birthIso ? Math.max(1, new Date().getFullYear() - new Date(birthIso).getFullYear() + 1) : "—"})`}>
+          <KundliChart
+            testID="chart-lal-kitab-varshphal"
+            variant={style}
+            lagna={0}
+            ascLabel={t("asc")}
+            centreLabel="VP"
+            signLabel={signLabel}
+            bySign={bySign}
+          />
+        </Card>
         <Text variant="small" style={styles.muted}>
           {t("empty_houses")}: {data.emptyHouses.join(", ") || t("none")}
         </Text>
-        <DataTable scroll columns={cols} rows={data.rows} rowKey={(r) => r.planet} highlight={(r) => r.isPakkaGhar} />
+        <Section title="Planets & Lal Kitab Houses">
+          <DataTable scroll columns={cols} rows={data.rows} rowKey={(r) => r.planet} highlight={(r) => r.isPakkaGhar} />
+        </Section>
+        <Section title="Houses & Occupants (1–12)">
+          <DataTable
+            scroll
+            columns={[
+              { key: "h", label: t("house"), width: 88, render: (r: { house: number }) => <Text style={styles.b}>{`House ${r.house}`}</Text> },
+              {
+                key: "pk",
+                label: "Pakka Ghar",
+                width: 130,
+                render: (r: { house: number }) => {
+                  const pks = data.rows.filter((x) => x.pakkaHouses.includes(r.house)).map((x) => T(x.planet));
+                  return pks.length > 0 ? pks.join(", ") : "—";
+                },
+              },
+              {
+                key: "nh",
+                label: "Natal House",
+                width: 180,
+                render: (r: { house: number }) => {
+                  const occ = data.rows.filter((x) => x.house === r.house).map((x) => x.planet);
+                  return occ.length > 0 ? (
+                    <View style={styles.chips}>
+                      {occ.map((p) => <Chip key={p} tone="neutral" label={T(p)} />)}
+                    </View>
+                  ) : <Chip tone="mixed" label="Sleeping (Empty)" />;
+                },
+              },
+              {
+                key: "vp",
+                label: "Varshphal House",
+                width: 180,
+                render: (r: { house: number }) => {
+                  const occ = data.rows.filter((x) => x.house === r.house).map((x) => x.planet);
+                  return occ.length > 0 ? (
+                    <View style={styles.chips}>
+                      {occ.map((p) => <Chip key={p} tone="neutral" label={T(p)} />)}
+                    </View>
+                  ) : "—";
+                },
+              },
+            ]}
+            rows={Array.from({ length: 12 }, (_, i) => ({ house: i + 1 }))}
+            rowKey={(r) => String(r.house)}
+          />
+        </Section>
       </Section>
     </View>
   );
@@ -913,14 +1200,6 @@ const ChartShadbalaSection = memo(function ChartShadbalaSection({ res }: { res: 
 
   const planetCols = useMemo<Column<ShadBalaRow>[]>(() => [
     { key: "g", label: t("graha"), width: 88, render: (r) => <Text style={styles.b}>{T(r.planet)}</Text> },
-    {
-      key: "r",
-      label: t("bala_rupas"),
-      width: 78,
-      render: (r) => <Chip tone={r.strong ? "good" : "bad"} label={r.totalRupas.toFixed(2)} />,
-    },
-    { key: "m", label: t("bala_min"), width: 64, render: (r) => r.requiredRupas.toFixed(1) },
-    { key: "rk", label: t("bala_rank"), width: 58, render: (r) => `#${r.rank}` },
     { key: "st", label: t("bala_sthana"), width: 72, render: (r) => r.sthana.toFixed(1) },
     { key: "dg", label: t("bala_dig"), width: 64, render: (r) => r.dig.toFixed(1) },
     { key: "kl", label: t("bala_kala"), width: 68, render: (r) => r.kala.toFixed(1) },
@@ -928,18 +1207,23 @@ const ChartShadbalaSection = memo(function ChartShadbalaSection({ res }: { res: 
     { key: "na", label: t("bala_naisargika"), width: 84, render: (r) => r.naisargika.toFixed(1) },
     { key: "dr", label: t("bala_drik"), width: 66, render: (r) => r.drik.toFixed(1) },
     { key: "tv", label: t("av_total"), width: 78, render: (r) => <Text style={styles.b}>{r.totalVirupas.toFixed(1)}</Text> },
+    { key: "r", label: t("bala_rupas"), width: 74, render: (r) => <Text style={styles.b}>{r.totalRupas.toFixed(2)}</Text> },
+    { key: "m", label: "Required", width: 78, render: (r) => r.requiredRupas.toFixed(2) },
+    { key: "rt", label: "Ratio", width: 64, render: (r) => (r.requiredRupas > 0 ? (r.totalRupas / r.requiredRupas).toFixed(2) : "—") },
+    { key: "rk", label: "#", width: 48, render: (r) => String(r.rank) },
+    { key: "status", label: "Status", width: 92, render: (r) => <Chip tone={r.strong ? "good" : "bad"} label={r.strong ? "Strong" : "Weak"} /> },
   ], [t, T, styles.b]);
 
   const houseCols = useMemo<Column<BhavBalaRow>[]>(() => [
     { key: "h", label: t("house"), width: 56, render: (r) => <Text style={styles.b}>{String(r.house)}</Text> },
     { key: "s", label: t("sign"), width: 98, render: (r) => T(r.sign) },
     { key: "l", label: t("lord"), width: 88, render: (r) => T(r.lord) },
-    { key: "r", label: t("bala_rupas"), width: 78, render: (r) => <Text style={styles.b}>{r.totalRupas.toFixed(2)}</Text> },
-    { key: "rk", label: t("bala_rank"), width: 58, render: (r) => `#${r.rank}` },
-    { key: "ad", label: t("bala_adhipati"), width: 84, render: (r) => r.adhipati.toFixed(1) },
-    { key: "dg", label: t("bala_dig"), width: 66, render: (r) => r.dig.toFixed(1) },
-    { key: "dr", label: t("bala_drik"), width: 66, render: (r) => r.drishti.toFixed(1) },
+    { key: "ad", label: "Bhavadhipati", width: 98, render: (r) => r.adhipati.toFixed(1) },
+    { key: "dg", label: "Bhava Dig", width: 82, render: (r) => r.dig.toFixed(1) },
+    { key: "dr", label: "Bhava Drik", width: 84, render: (r) => r.drishti.toFixed(1) },
     { key: "tv", label: t("av_total"), width: 78, render: (r) => <Text style={styles.b}>{r.totalVirupas.toFixed(1)}</Text> },
+    { key: "r", label: t("bala_rupas"), width: 74, render: (r) => <Text style={styles.b}>{r.totalRupas.toFixed(2)}</Text> },
+    { key: "rk", label: "#", width: 48, render: (r) => String(r.rank) },
   ], [t, T, styles.b]);
 
   return (
@@ -1223,6 +1507,70 @@ const ChartKarakamsaArudhaSection = memo(function ChartKarakamsaArudhaSection({
             bySign={arudhaMode === "padas" ? data.arudhaBySign : alPlanetBySign}
           />
         </Card>
+
+        <Text variant="heading" style={styles.subhead}>Karakamsa & Swamsa Planetary Houses</Text>
+        <DataTable
+          scroll
+          columns={[
+            { key: "g", label: t("graha"), width: 88, render: (p: string) => <Text style={styles.b}>{T(p)}</Text> },
+            {
+              key: "k",
+              label: "Karaka",
+              width: 72,
+              render: (p: string) => {
+                const k = data.karakas.find((x) => x.planet === p);
+                return k ? <Chip tone="mixed" label={k.code} /> : "—";
+              },
+            },
+            {
+              key: "d1",
+              label: "Sign (D1)",
+              width: 108,
+              render: (p: string) => {
+                const idx = data.d1Planets[p];
+                return typeof idx === "number" ? T(SIGNS[idx]) : "—";
+              },
+            },
+            {
+              key: "rh",
+              label: "Rashi H",
+              width: 74,
+              render: (p: string) => {
+                const idx = data.d1Planets[p];
+                return typeof idx === "number" ? String(((idx - data.d1Lagna + 12) % 12) + 1) : "—";
+              },
+            },
+            {
+              key: "kh",
+              label: "Karakamsa H",
+              width: 104,
+              render: (p: string) => {
+                const idx = data.d1Planets[p];
+                return <Text style={styles.b}>{typeof idx === "number" ? String(((idx - data.karakamsa.lagna + 12) % 12) + 1) : "—"}</Text>;
+              },
+            },
+            {
+              key: "d9",
+              label: "D9 Sign",
+              width: 108,
+              render: (p: string) => {
+                const idx = data.swamsa.planets[p];
+                return typeof idx === "number" ? T(SIGNS[idx]) : "—";
+              },
+            },
+            {
+              key: "sh",
+              label: "Swamsa H",
+              width: 88,
+              render: (p: string) => {
+                const idx = data.swamsa.planets[p];
+                return <Text style={styles.b}>{typeof idx === "number" ? String(((idx - data.swamsa.lagna + 12) % 12) + 1) : "—"}</Text>;
+              },
+            },
+          ]}
+          rows={["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"]}
+          rowKey={(p) => p}
+        />
 
         <Text variant="heading" style={styles.subhead}>{t("karakas")}</Text>
         <View testID="karaka-table">

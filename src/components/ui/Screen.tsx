@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { RefreshControl, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { makeStyles, spacing, useTheme } from "@/theme";
 
 /**
@@ -13,12 +14,14 @@ export function Screen({ children, scroll = true, onRefresh, refreshing = false,
 }) {
   const s = useStyles();
   const t = useTheme();
-  if (!scroll) return <View testID={testID} style={[s.root, s.pad]}>{children}</View>;
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(insets.bottom + 88, 96);
+  if (!scroll) return <View testID={testID} style={[s.root, s.pad, { paddingBottom: bottomPad }]}>{children}</View>;
   return (
     <KeyboardAwareScrollView
       testID={testID}
       style={s.root}
-      contentContainerStyle={s.pad}
+      contentContainerStyle={[s.pad, { paddingBottom: bottomPad }]}
       bottomOffset={spacing.xxl}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"

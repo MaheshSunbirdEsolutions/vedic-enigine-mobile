@@ -137,40 +137,50 @@ function KpPlanetsCuspsSection({ r }: { r: Json }) {
           {
             key: "p",
             label: t("graha"),
-            width: 112,
+            width: 145,
             render: (x: Json) => (
-              <View style={s.cellStack}>
-                <Text weight="semibold">{T(x.planet)}{x.retrograde ? " (R)" : ""}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <Text weight="semibold">{T(x.planet)}</Text>
+                {x.retrograde ? <Chip tone="neutral" label="R" /> : null}
                 {x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
               </View>
             ),
           },
-          { key: "h", label: t("house"), width: 56, render: (x: Json) => `${x.house} (${fmtHouses(x.owned_houses)})` },
-          { key: "s", label: t("sign"), width: 92, render: (x: Json) => T(x.sign) },
-          { key: "d", label: t("degree"), width: 88, render: (x: Json) => x.degree_in_sign },
-          { key: "n", label: t("nakshatra"), width: 120, render: (x: Json) => `${T(x.nakshatra)} (${x.pada})` },
-          { key: "sl", label: t("kp_sign_lord"), width: 84, render: (x: Json) => T(x.sign_lord) },
-          { key: "nl", label: t("kp_star_lord"), width: 84, render: (x: Json) => T(x.star_lord) },
-          { key: "sub", label: t("kp_sub_lord"), width: 84, render: (x: Json) => T(x.sub_lord) },
-          { key: "ssl", label: t("kp_sub_sub_lord"), width: 92, render: (x: Json) => T(x.sub_sub_lord) },
+          { key: "h", label: "KP House", width: 82, render: (x: Json) => <Text weight="semibold">{String(x.house)}</Text> },
+          { key: "sd", label: "Sign & Degree", width: 145, render: (x: Json) => `${T(x.sign)} ${x.degree_in_sign ?? x.degree ?? ""}` },
+          { key: "lon", label: "Longitude", width: 88, render: (x: Json) => (x.longitude != null ? `${Number(x.longitude).toFixed(2)}°` : "—") },
+          { key: "nak", label: t("nakshatra"), width: 145, render: (x: Json) => `${T(x.nakshatra)} (${x.pada})` },
+          { key: "rl", label: "RL", width: 82, render: (x: Json) => (x.sign_lord ?? x.rashi_lord) ? T(x.sign_lord ?? x.rashi_lord) : "—" },
+          { key: "nl", label: "NL", width: 82, render: (x: Json) => T(x.star_lord) },
+          { key: "sl", label: "SL", width: 82, render: (x: Json) => <Text weight="semibold">{T(x.sub_lord)}</Text> },
+          { key: "ssl", label: "SSL", width: 82, render: (x: Json) => T(x.sub_sub_lord) },
+          {
+            key: "own",
+            label: "Owned",
+            width: 84,
+            render: (x: Json) => {
+              const owned = x.owned_houses ?? x.owned ?? [];
+              return Array.isArray(owned) && owned.length > 0 ? owned.join(", ") : "—";
+            },
+          },
         ]}
       />
 
-      <H3>{t("kp_cusps")}</H3>
+      <H3>Krishnamurti Paddhati Cusps (Placidus I–XII)</H3>
       <DataTable
         scroll
         rows={r.cusps ?? []}
         rowKey={(c: Json) => String(c.house)}
         columns={[
-          { key: "h", label: t("house"), width: 56, render: (c: Json) => <Text weight="semibold">{c.house}</Text> },
-          { key: "s", label: t("sign"), width: 92, render: (c: Json) => T(c.sign) },
-          { key: "d", label: t("degree"), width: 88, render: (c: Json) => c.degree_in_sign },
-          { key: "n", label: t("nakshatra"), width: 120, render: (c: Json) => `${T(c.nakshatra)} (${c.pada})` },
-          { key: "sl", label: t("kp_sign_lord"), width: 84, render: (c: Json) => T(c.sign_lord) },
-          { key: "nl", label: t("kp_star_lord"), width: 84, render: (c: Json) => T(c.star_lord) },
-          { key: "sub", label: t("kp_sub_lord"), width: 84, render: (c: Json) => T(c.sub_lord) },
-          { key: "ssl", label: t("kp_sub_sub_lord"), width: 92, render: (c: Json) => T(c.sub_sub_lord) },
-          { key: "o", label: t("occupants"), width: 112, render: (c: Json) => fmtPlanets(c.planets) },
+          { key: "h", label: t("house"), width: 76, render: (c: Json) => <Text weight="semibold">{`${ROMAN_HOUSES[(Number(c.house) || 1) - 1] ?? c.house} (${c.house})`}</Text> },
+          { key: "sd", label: "Sign & Degree", width: 145, render: (c: Json) => `${T(c.sign)} ${c.degree_in_sign ?? c.degree ?? ""}` },
+          { key: "lon", label: "Longitude", width: 88, render: (c: Json) => (c.longitude != null ? `${Number(c.longitude).toFixed(2)}°` : "—") },
+          { key: "n", label: t("nakshatra"), width: 145, render: (c: Json) => `${T(c.nakshatra)} (${c.pada})` },
+          { key: "rl", label: "RL", width: 82, render: (c: Json) => T(c.sign_lord ?? c.rashi_lord) },
+          { key: "nl", label: "NL", width: 82, render: (c: Json) => T(c.star_lord) },
+          { key: "sl", label: "SL", width: 82, render: (c: Json) => <Text weight="semibold">{T(c.sub_lord)}</Text> },
+          { key: "ssl", label: "SSL", width: 82, render: (c: Json) => T(c.sub_sub_lord) },
+          { key: "o", label: "Planets in it", width: 140, render: (c: Json) => fmtPlanets(c.planets) },
         ]}
       />
 
@@ -248,11 +258,21 @@ function KpSignificatorsSection({ r }: { r: Json }) {
         rows={r.planet_significators ?? []}
         rowKey={(x: Json) => x.planet}
         columns={[
-          { key: "p", label: t("graha"), width: 92, render: (x: Json) => <Text weight="semibold">{T(x.planet)}</Text> },
-          { key: "h", label: t("house"), width: 64, render: (x: Json) => String(x.house) },
-          { key: "nl", label: t("kp_star_lord"), width: 120, render: (x: Json) => `${T(x.star_lord)} (${fmtHouses(x.star_lord_houses)})` },
-          { key: "sl", label: t("kp_sub_lord"), width: 84, render: (x: Json) => T(x.sub_lord) },
-          { key: "sig", label: t("kp_focus_houses"), width: 140, render: (x: Json) => fmtHouses(x.signified_houses) },
+          {
+            key: "p",
+            label: t("graha"),
+            width: 145,
+            render: (x: Json) => (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <Text weight="semibold">{T(x.planet)}</Text>
+                {x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
+              </View>
+            ),
+          },
+          { key: "nl", label: "Star Lord", width: 96, render: (x: Json) => T(x.star_lord) },
+          { key: "slh", label: "Star Lord Houses", width: 128, render: (x: Json) => fmtHouses(x.star_lord_houses) },
+          { key: "own", label: "Own + Occupied", width: 128, render: (x: Json) => fmtHouses(x.own_occupied ?? x.own_plus_occupied ?? x.owned_houses) },
+          { key: "sig", label: "Signified Houses (A–D)", width: 155, render: (x: Json) => <Text weight="semibold">{fmtHouses(x.signified_houses)}</Text> },
         ]}
       />
     </View>
@@ -395,43 +415,45 @@ function KpNadiSection({ r }: { r: Json }) {
   );
 }
 
+const ROMAN_HOUSES = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
 export const KpAspectsSection = memo(function KpAspectsSection({ r, testID = "kp-section-aspects" }: { r: Json; testID?: string }) {
   const { t, T } = useI18n();
   const aspects = r.cusp_aspects ?? {};
   return (
     <View testID={testID}>
-      <H3>{t("kp_notable_hits")}</H3>
       <DataTable
         scroll
-        rows={aspects.hits ?? []}
-        rowKey={(h: Json, i: number) => `${h.cusp}-${h.planet}-${i}`}
+        rows={aspects.by_cusp ?? []}
+        rowKey={(c: Json) => String(c.house)}
         columns={[
-          { key: "c", label: t("house"), width: 96, render: (h: Json) => `${h.cusp} (${T(h.cusp_sign)})` },
-          { key: "p", label: t("graha"), width: 100, render: (h: Json) => `${T(h.planet)} (H${h.planet_house})` },
-          { key: "a", label: t("kp_orb_aspects"), width: 112, render: (h: Json) => `${h.aspect} (${h.angle}°)` },
-          { key: "o", label: "Orb", width: 84, render: (h: Json) => h.orb_dms },
-          { key: "n", label: t("severity"), width: 96, render: (h: Json) => <Chip tone={rateTone(h.nature)} label={humanize(h.nature)} /> },
+          { key: "h", label: t("house"), width: 76, render: (c: Json) => `${ROMAN_HOUSES[(Number(c.house) || 1) - 1] ?? c.house} (${c.house})` },
+          { key: "sd", label: "Sign & Degree", width: 145, render: (c: Json) => `${T(c.sign)} ${c.degree}` },
+          { key: "sl", label: "Sub Lord", width: 88, render: (c: Json) => T(c.sub_lord) },
+          {
+            key: "orb",
+            label: "Krishnamurti Paddhati Orb Aspects (0°/60°/90°/120°/180°)",
+            width: 320,
+            render: (c: Json) =>
+              (c.orb_aspects ?? []).length > 0 ? (
+                <Chips>
+                  {c.orb_aspects.map((a: Json, i: number) => (
+                    <Chip key={i} tone={rateTone(a.nature)} label={`${T(a.planet)} ${a.aspect} ${a.angle != null ? `${a.angle}° ` : ""}(${a.orb_dms})`} />
+                  ))}
+                </Chips>
+              ) : "—",
+          },
+          {
+            key: "vd",
+            label: "Vedic Graha Drishti",
+            width: 180,
+            render: (c: Json) =>
+              (c.vedic_drishti ?? []).length > 0
+                ? c.vedic_drishti.map((v: Json) => `${T(v.planet)} (${v.aspect_house ?? v.from_house}th)`).join(", ")
+                : "—",
+          },
         ]}
       />
-
-      <H3>{t("kp_cusp_aspects")}</H3>
-      {(aspects.by_cusp ?? []).map((c: Json) => (
-        <Block key={c.house} tone="neutral" title={`${t("house")} ${c.house} · ${T(c.sign)} (${c.degree})`} right={<Text variant="small">{T(c.sub_lord)}</Text>}>
-          {(c.orb_aspects ?? []).length > 0 ? (
-            <Chips>
-              {c.orb_aspects.map((a: Json, i: number) => (
-                <Chip key={i} tone={rateTone(a.nature)} label={`${T(a.planet)} ${a.aspect} (${a.orb_dms})`} />
-              ))}
-            </Chips>
-          ) : null}
-          {(c.vedic_drishti ?? []).length > 0 ? (
-            <LabelLine label={t("kp_vedic_drishti")}>
-              {c.vedic_drishti.map((v: Json) => `${T(v.planet)} (H${v.from_house})`).join(", ")}
-            </LabelLine>
-          ) : null}
-          {!(c.orb_aspects?.length || c.vedic_drishti?.length) ? <Note>{t("none")}</Note> : null}
-        </Block>
-      ))}
     </View>
   );
 });
@@ -459,7 +481,7 @@ function KpTodaySnapshot({ data, natalKp }: { data: Json; natalKp?: Json }) {
       const bySign: string[][] = Array.from({ length: 12 }, () => []);
       for (const tr of transits) {
         const idx = chartMode === "today_cusp"
-          ? (todayAscIdx + Number(tr.natal_house ?? 1) - 1 + 12) % 12
+          ? (todayAscIdx + Number(tr.today_house ?? tr.house ?? tr.natal_house ?? 1) - 1 + 12) % 12
           : Math.max(0, ((Number(tr.sign_index ?? 1) - 1) + 12) % 12);
         bySign[idx].push(`${abbr(tr.planet)}${tr.retrograde ? mark : ""}`);
       }
@@ -471,7 +493,7 @@ function KpTodaySnapshot({ data, natalKp }: { data: Json; natalKp?: Json }) {
       bySign[idx].push(abbr(p.planet));
     }
     for (const tr of transits) {
-      const idx = Math.max(0, ((Number(tr.sign_index ?? 1) - 1) + 12) % 12);
+      const idx = (natalAscIdx + Number(tr.natal_house ?? 1) - 1 + 12) % 12;
       bySign[idx].push(`•${abbr(tr.planet)}`);
     }
     return { lagna: natalAscIdx, bySign, centre: "N+T" };
@@ -543,12 +565,13 @@ function KpTodaySnapshot({ data, natalKp }: { data: Json; natalKp?: Json }) {
           { key: "n", label: t("nakshatra"), width: 120, render: (x: Json) => `${T(x.nakshatra)} (${x.pada})` },
           { key: "nl", label: t("kp_star_lord"), width: 84, render: (x: Json) => T(x.star_lord) },
           { key: "sl", label: t("kp_sub_lord"), width: 84, render: (x: Json) => T(x.sub_lord) },
+          { key: "ssl", label: t("kp_sub_sub_lord") || "Sub-Sub Lord", width: 92, render: (x: Json) => T(x.sub_sub_lord) },
           {
             key: "sync",
             label: "RP / Dasha",
             width: 170,
             render: (x: Json) => (
-              <View style={s.chipsInline}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 {x.nl_in_rp ? <Chip tone="accent" label="NL∈RP" /> : null}
                 {x.sl_in_rp ? <Chip tone="good" label="SL∈RP" /> : null}
                 {x.dasha_sync ? <Chip tone="mixed" label="Dasha" /> : null}

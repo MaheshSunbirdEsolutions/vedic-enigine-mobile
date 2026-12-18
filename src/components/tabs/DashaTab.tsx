@@ -81,17 +81,33 @@ export const DashaTreeView = memo(function DashaTreeView({
     t("dasha_pd_label"),
     t("dasha_sd_label") || "SD",
   ];
-  const currentChain = (dasha?.current ?? []).map((lord, idx) => `${levelNames[idx] ?? ""}: ${displayName(lord)}`).join("  ·  ") || "—";
+  const lordName = (item: unknown): string => {
+    if (typeof item === "string") return displayName(item);
+    if (item && typeof item === "object") {
+      const obj = item as Record<string, unknown>;
+      const raw = obj.lord ?? obj.sign ?? obj.name ?? obj.yogini ?? obj.planet;
+      if (typeof raw === "string") return displayName(raw);
+    }
+    return "—";
+  };
+  const currentChain = (dasha?.current ?? []).map((item, idx) => `${levelNames[idx] ?? ""}: ${lordName(item)}`).join("  ·  ") || "—";
   const birthLord = dasha?.birth_dasha?.lord ? displayName(dasha.birth_dasha.lord) : "—";
   const birthBal = dasha?.birth_dasha?.balance_years != null ? dasha.birth_dasha.balance_years.toFixed(2) : "—";
 
   return (
     <>
       <StatRow>
-        <Stat
-          label={t("birth_dasha")}
-          value={`${birthLord} · ${birthBal} ${t("yrs_left")}`}
-        />
+        {dasha?.birth_dasha?.lord ? (
+          <Stat
+            label={t("birth_dasha")}
+            value={`${birthLord} · ${birthBal} ${t("yrs_left")}`}
+          />
+        ) : (
+          <Stat
+            label="Sequence"
+            value="Direct"
+          />
+        )}
         <Stat label={t("running_now")} value={currentChain} />
       </StatRow>
       <SegmentedControl<DashaFilter>

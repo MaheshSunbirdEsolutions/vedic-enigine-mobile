@@ -334,8 +334,8 @@ export function MiniChart({ caption, lagna, planets, retro, variant, testID }: {
 }
 
 /** Lal Kitab chart: houses are fixed (lagna = Aries), planets placed by house number. */
-export function LkChart({ caption, houses, testID }: { caption: string; houses: Record<string, number>; testID?: string }) {
-  return <MiniChart testID={testID} variant="north" caption={caption} lagna={0} planets={Object.fromEntries(Object.entries(houses).map(([p, h]) => [p, h - 1]))} />;
+export function LkChart({ caption, houses, testID }: { caption: string; houses?: Record<string, number>; testID?: string }) {
+  return <MiniChart testID={testID} variant="north" caption={caption} lagna={0} planets={Object.fromEntries(Object.entries(houses ?? {}).map(([p, h]) => [p, h - 1]))} />;
 }
 
 /** Two charts side by side on wide screens, stacked on phones. */
