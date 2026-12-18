@@ -115,27 +115,63 @@ export function TransitsTable({
   const { t, T } = useI18n();
   const s = useStyles();
   const cols: Column<DailyTransit>[] = [
-    { key: "p", label: t("graha"), width: 92, render: (x) => <Text weight="semibold">{T(x.planet)}</Text> },
-    { key: "s", label: t("sign"), width: 96, render: (x) => T(x.sign) },
-    { key: "n", label: t("nakshatra"), width: 120, render: (x) => T(x.nakshatra) },
     {
-      key: "h",
-      label: t("house"),
-      width: showLagnaAndBindus ? 88 : 70,
-      render: (x) => (
-        <View style={s.houseCell}>
-          <Chip tone={x.good ? "good" : "neutral"} label={String(x.house_from_moon)} />
-          {showLagnaAndBindus && x.house_from_lagna != null ? (
-            <Text variant="small">/{x.house_from_lagna}</Text>
-          ) : null}
-        </View>
-      ),
+      key: "p",
+      label: t("graha"),
+      width: 112,
+      render: (x) => {
+        const raw = x as unknown as Record<string, unknown>;
+        return (
+          <View style={s.houseCell}>
+            <Text weight="semibold">{T(x.planet)}</Text>
+            {raw.retrograde ? <Chip tone="neutral" label="R" /> : null}
+          </View>
+        );
+      },
     },
-    ...(showLagnaAndBindus
-      ? [{ key: "b", label: t("bindus"), width: 72, render: (x: DailyTransit) => String(x.bindus ?? "—") }]
-      : []),
-    { key: "t", label: "", width: 250, render: (x) => <Text variant="small">{x.text}</Text> },
+    { key: "s", label: t("sign"), width: 108, render: (x) => T(x.sign) },
+    {
+      key: "deg",
+      label: "Degree",
+      width: 96,
+      render: (x) => {
+        const raw = x as unknown as Record<string, unknown>;
+        if (raw.degree_in_sign) return String(raw.degree_in_sign);
+        if (raw.degree) return String(raw.degree);
+        if (raw.deg) return String(raw.deg);
+        const lon = typeof raw.longitude === "number" ? raw.longitude : typeof raw.lon === "number" ? raw.lon : null;
+        if (lon !== null) {
+          const degInSign = ((lon % 30) + 30) % 30;
+          const d = Math.floor(degInSign);
+          const mFloat = (degInSign - d) * 60;
+          const m = Math.floor(mFloat);
+          const s = Math.floor((mFloat - m) * 60);
+          return `${d}°${String(m).padStart(2, "0")}′${String(s).padStart(2, "0")}″`;
+        }
+        return "—";
+      },
+    },
+    {
+      key: "n",
+      label: t("nakshatra"),
+      width: 150,
+      render: (x) => {
+        const pada = (x as unknown as Record<string, unknown>).pada;
+        return `${T(x.nakshatra)}${pada != null ? ` (${String(pada)})` : ""}`;
+      },
+    },
+    { key: "fl", label: "From Lagna", width: 92, render: (x) => String(x.house_from_lagna ?? "—") },
+    { key: "fm", label: "From Moon", width: 92, render: (x) => String(x.house_from_moon ?? "—") },
+    { key: "b", label: "BAV Bindus", width: 92, render: (x) => String(x.bindus ?? "—") },
+    {
+      key: "st",
+      label: "Status",
+      width: 108,
+      render: (x) => <Chip tone={x.good ? "good" : "mixed"} label={x.good ? "Favorable" : "Care"} />,
+    },
   ];
+  void showLagnaAndBindus;
+  void s;
 
   return (
     <DataTable

@@ -23,7 +23,7 @@ import { computeJaiminiCharts, type ArudhaPadaRow, type JaiminiChartsResult, typ
 import { computeShadBhavBala, type BhavBalaRow, type ShadBalaRow, type ShadBhavBalaResult } from "@/domain/shadbala";
 import { computeWesternSystem, type WesternPoint } from "@/domain/western";
 import { dignityTone } from "@/domain/tone";
-import { useChartDetails, useDailyReport, useKpReport } from "@/hooks/useAstro";
+import { useChartDetails, useDailyReport, useKpReport, useKpToday } from "@/hooks/useAstro";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePreferences, type ChartStyle } from "@/state/preferences";
 import { makeStyles, spacing, useTheme } from "@/theme";
@@ -1107,7 +1107,12 @@ const ChartLalKitabSection = memo(function ChartLalKitabSection({
     { key: "vp", label: `Varshphal House${age ? ` (${age})` : ""}`, width: 140, render: (r) => `House ${r.house}` },
     { key: "pk", label: "Pakka Ghar", width: 130, render: (r) => r.pakkaHouses.map((h) => `House ${h}`).join(", ") },
     { key: "s", label: "Sign (D1)", width: 108, render: (r) => T(r.vedicSign) },
-    { key: "w", label: "Lal Kitab Theme", width: 180, render: (r) => r.companions.map(T).join(", ") || "—" },
+    {
+      key: "w",
+      label: "Lal Kitab Theme",
+      width: 260,
+      render: (r) => `${T(r.planet)} in House ${r.house}${r.isPakkaGhar ? " (Pakka Ghar)" : ""}${r.companions.length ? ` · with ${r.companions.map(T).join(", ")}` : ""}`,
+    },
   ], [t, T, styles.b, age]);
 
   return (
@@ -1341,14 +1346,16 @@ const ChartTransitSection = memo(function ChartTransitSection({
   const { t, lang } = useI18n();
   const day = todayIn(kundli?.tz ?? "Asia/Kolkata");
   const dailyQuery = useDailyReport(kundli ?? null, lang, day, !dailyReport && !!kundli);
+  const kpTodayQuery = useKpToday<Json>(kundli!, lang, day, !dailyReport && !!kundli);
+  const kpTransits = kpTodayQuery.data?.transits as Json[] | undefined;
   return (
     <View testID="transit-section">
       <Section title={t("chart_transit_today")}>
         {dailyReport ? (
-          <TransitTodayBody report={dailyReport} lagna={lagna} moonLagna={moonLagna} style={style} signLabel={signLabel} />
+          <TransitTodayBody report={dailyReport} kpTransits={kpTransits} lagna={lagna} moonLagna={moonLagna} style={style} signLabel={signLabel} />
         ) : (
           <QueryView query={dailyQuery} skeleton={<SkeletonCards count={1} />}>
-            {(r) => <TransitTodayBody report={r} lagna={lagna} moonLagna={moonLagna} style={style} signLabel={signLabel} />}
+            {(r) => <TransitTodayBody report={r} kpTransits={kpTransits} lagna={lagna} moonLagna={moonLagna} style={style} signLabel={signLabel} />}
           </QueryView>
         )}
       </Section>
@@ -1358,12 +1365,14 @@ const ChartTransitSection = memo(function ChartTransitSection({
 
 const TransitTodayBody = memo(function TransitTodayBody({
   report,
+  kpTransits,
   lagna,
   moonLagna,
   style,
   signLabel,
 }: {
   report: DailyReport;
+  kpTransits?: Json[];
   lagna: number;
   moonLagna: number;
   style: ChartStyle;
@@ -1401,7 +1410,15 @@ const TransitTodayBody = memo(function TransitTodayBody({
           />
         </Card>
       ))}
-      <TransitsTable transits={report.transits} showLagnaAndBindus />
+      <TransitsTable
+        transits={report.transits.map((tr) => {
+          const kp = kpTransits?.find((k) => k.planet === tr.planet);
+          return kp
+            ? { ...tr, degree_in_sign: kp.degree_in_sign, pada: kp.pada, retrograde: kp.retrograde }
+            : tr;
+        })}
+        showLagnaAndBindus
+      />
     </>
   );
 });
