@@ -17,13 +17,13 @@ export type Palette = {
 };
 
 export const lightPalette: Palette = {
-  bg: "#faf7f2", card: "#ffffff", ink: "#2b2420", muted: "#7a6f66", line: "#e8e0d6", lineSoft: "#f1ebe4",
-  accent: "#c2571a", accentSoft: "#fbeadf", onAccent: "#ffffff",
-  good: "#2f7d4f", goodSoft: "#e3f2e8", bad: "#b23b3b", badSoft: "#f8e3e3", mixed: "#9a6b00", mixedSoft: "#fbf0d6",
+  bg: "#F6F1E9", card: "#ffffff", ink: "#1A1410", muted: "#6E6259", line: "#ECE2D4", lineSoft: "#f1ebe4",
+  accent: "#B44212", accentSoft: "#FBECE3", onAccent: "#ffffff",
+  good: "#2f7d4f", goodSoft: "#e3f2e8", bad: "#b23b3b", badSoft: "#f8e3e3", mixed: "#864E08", mixedSoft: "#fbf0d6",
   neutralSoft: "#f0ece6", buttonLight: "#f4eee7", panel: "#fbf7f1",
   chartBg: "#fffdf9", chartLine: "#c9b9a6", chartLabel: "#b39a82",
-  shimmerBase: "#efe7dd", toastBg: "#2b2420", toastText: "#ffffff", overlay: "rgba(43,36,32,0.4)",
-  fill: "#f3ece4", accentDeep: "#a4431a",
+  shimmerBase: "#efe7dd", toastBg: "#1A1410", toastText: "#ffffff", overlay: "rgba(26,20,16,0.4)",
+  fill: "#F3E8D8", accentDeep: "#8E340E",
 };
 
 export const darkPalette: Palette = {

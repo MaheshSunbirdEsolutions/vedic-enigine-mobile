@@ -32,5 +32,5 @@ export function Screen({ children, scroll = true, onRefresh, refreshing = false,
 
 const useStyles = makeStyles((t) => ({
   root: { flex: 1, backgroundColor: t.colors.bg },
-  pad: { padding: spacing.lg, paddingBottom: 56, flexGrow: 1 },
+  pad: { padding: spacing.lg, paddingBottom: 77, flexGrow:1 },
 }));

@@ -396,10 +396,22 @@ function LalKitabTevaWorksheet({
       )}
       {apiTeva?.teva_type && (
         <Chips>
-          <Chip tone="accent" label={String(apiTeva.teva_type)} />
-          {Array.isArray(apiTeva.masnui) && apiTeva.masnui.map((m: string, idx: number) => (
-            <Chip key={idx} tone="neutral" label={m} />
-          ))}
+          <Chip
+            tone="accent"
+            label={typeof apiTeva.teva_type === "string"
+              ? apiTeva.teva_type
+              : String((apiTeva.teva_type as { label?: string; name?: string })?.label ?? (apiTeva.teva_type as { name?: string })?.name ?? apiTeva.teva_type)}
+          />
+          {Array.isArray(apiTeva.masnui) && apiTeva.masnui.map((m: string | { house?: number; planets?: string[]; name?: string }, idx: number) => {
+            const label = typeof m === "string"
+              ? m
+              : [
+                  m?.name ? T(m.name) : "",
+                  m?.house != null ? `H${m.house}` : "",
+                  Array.isArray(m?.planets) && m.planets.length ? `(${m.planets.map((p) => T(p)).join(" + ")})` : "",
+                ].filter(Boolean).join(" ");
+            return label ? <Chip key={idx} tone="neutral" label={label} /> : null;
+          })}
         </Chips>
       )}
 
