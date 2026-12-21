@@ -30,6 +30,20 @@ import { makeStyles, spacing, useTheme } from "@/theme";
 import type { Birth, Chart, ChartDetailsResponse, DailyReport, Dasha, HouseRow, Kundli, PlanetPos, SarvatobhadraReport } from "@/types/api";
 
 type PlanetRow = { name: string; p: PlanetPos; retro: boolean };
+type PositionRow = {
+  name: string;
+  isLagna?: boolean;
+  sign: string;
+  sign_index: number;
+  degree_in_sign: string;
+  nakshatra: PlanetPos["nakshatra"];
+  house: number;
+  chalit_house?: number;
+  chandra_house?: number;
+  dignity?: string;
+  vargas?: Record<string, string>;
+  retro: boolean;
+};
 type ChartKind = "D1" | "Chandra" | "D9";
 type ChartView =
   | "all"
@@ -150,46 +164,104 @@ export function ChartTab({
     [chart.planets, retro],
   );
 
-  const planetCols = useMemo<Column<PlanetRow>[]>(() => [
-    { key: "g", label: t("graha"), width: 92, render: (r) => <Text style={styles.b}>{T(r.name)}{r.retro ? ` ${mark}` : ""}</Text> },
+  const positionRows = useMemo<PositionRow[]>(() => {
+    const l = chart.lagna;
+    const lagnaRow: PositionRow = {
+      name: "Lagna",
+      isLagna: true,
+      sign: l.sign,
+      sign_index: l.sign_index,
+      degree_in_sign: l.degree_in_sign,
+      nakshatra: l.nakshatra,
+      house: l.house ?? 1,
+      chalit_house: l.chalit_house ?? 1,
+      chandra_house: l.chandra_house,
+      vargas: l.vargas,
+      retro: false,
+    };
+    return [
+      lagnaRow,
+      ...rows.map((r) => ({
+        name: r.name,
+        sign: r.p.sign,
+        sign_index: r.p.sign_index,
+        degree_in_sign: r.p.degree_in_sign,
+        nakshatra: r.p.nakshatra,
+        house: r.p.house,
+        chalit_house: r.p.chalit_house,
+        chandra_house: r.p.chandra_house,
+        dignity: r.p.dignity,
+        vargas: r.p.vargas,
+        retro: r.retro,
+      })),
+    ];
+  }, [chart.lagna, rows]);
+
+  const planetCols = useMemo<Column<PositionRow>[]>(() => [
     {
-      key: "s",
-      label: t("sign"),
-      width: 112,
+      key: "g",
+      label: t("graha"),
+      width: 108,
       render: (r) => (
-        <View>
-          <Text style={styles.cellText}>{T(r.p.sign)}</Text>
-          <Text variant="small">{r.p.degree_in_sign}</Text>
+        <View style={styles.grahaCell}>
+          <Text style={styles.b}>{T(r.name)}</Text>
+          {r.retro ? (
+            <View style={styles.retroBadge}>
+              <Text style={styles.retroText}>{lang === "hi" ? "व" : "R"}</Text>
+            </View>
+          ) : null}
         </View>
       ),
     },
-    { key: "n", label: t("nakshatra"), width: 150, render: (r) => `${T(r.p.nakshatra.name)} (${r.p.nakshatra.pada})` },
-    { key: "nl", label: "Nak. Lord", width: 98, render: (r) => r.p.nakshatra.lord ? T(r.p.nakshatra.lord) : "—" },
-    {
-      key: "h",
-      label: t("house"),
-      width: 72,
-      render: (r) => String(r.p.house),
-    },
+    { key: "s", label: t("sign"), width: 108, render: (r) => T(r.sign) },
+    { key: "deg", label: t("degree"), width: 92, render: (r) => r.degree_in_sign },
+    { key: "n", label: t("nakshatra"), width: 150, render: (r) => `${T(r.nakshatra.name)} (${r.nakshatra.pada})` },
+    { key: "nl", label: lang === "hi" ? "नक्षत्र स्वामी" : "Nak. lord", width: 94, render: (r) => (r.nakshatra.lord ? T(r.nakshatra.lord) : "—") },
+    { key: "h", label: t("house"), width: 68, render: (r) => String(r.house) },
     {
       key: "ch",
-      label: "Chalit House",
+      label: lang === "hi" ? "चलित भाव" : "Chalit House",
       width: 96,
-      render: (r) => typeof r.p.chalit_house === "number" ? String(r.p.chalit_house) : "—",
+      render: (r) => <Text style={styles.b}>{typeof r.chalit_house === "number" ? String(r.chalit_house) : "—"}</Text>,
     },
     {
       key: "chh",
-      label: "Chandra House",
+      label: lang === "hi" ? "चंद्र भाव" : "Chandra House",
       width: 108,
       render: (r) => {
+        if (typeof r.chandra_house === "number") return String(r.chandra_house);
         const moonIdx = chart.planets.Moon?.sign_index;
-        return typeof moonIdx === "number" ? String(((r.p.sign_index - moonIdx + 12) % 12) + 1) : "—";
+        return typeof moonIdx === "number" ? String(((r.sign_index - moonIdx + 12) % 12) + 1) : "—";
       },
     },
-    { key: "d", label: t("dignity"), width: 124, render: (r) => r.p.dignity === "n/a" ? "—" : <Chip tone={dignityTone(r.p.dignity)} label={T(r.p.dignity)} /> },
-    { key: "d9", label: "D9", width: 98, render: (r) => chart.vargas?.D9?.planets?.[r.name] ? T(chart.vargas.D9.planets[r.name]) : "—" },
-    { key: "d10", label: "D10", width: 98, render: (r) => chart.vargas?.D10?.planets?.[r.name] ? T(chart.vargas.D10.planets[r.name]) : "—" },
-  ], [t, T, styles.b, styles.cellText, mark, chart.vargas, chart.planets.Moon?.sign_index]);
+    {
+      key: "d",
+      label: t("dignity"),
+      width: 114,
+      render: (r) => {
+        if (r.isLagna || !r.dignity) return null;
+        return r.dignity === "n/a" ? "—" : <Chip tone={dignityTone(r.dignity)} label={T(r.dignity)} />;
+      },
+    },
+    {
+      key: "d9",
+      label: "D9",
+      width: 98,
+      render: (r) => {
+        const v = r.isLagna ? (chart.vargas?.D9?.lagna ?? r.vargas?.D9) : (chart.vargas?.D9?.planets?.[r.name] ?? r.vargas?.D9);
+        return v ? T(v) : "—";
+      },
+    },
+    {
+      key: "d10",
+      label: "D10",
+      width: 98,
+      render: (r) => {
+        const v = r.isLagna ? (chart.vargas?.D10?.lagna ?? r.vargas?.D10) : (chart.vargas?.D10?.planets?.[r.name] ?? r.vargas?.D10);
+        return v ? T(v) : "—";
+      },
+    },
+  ], [t, T, lang, styles.b, styles.grahaCell, styles.retroBadge, styles.retroText, chart.vargas, chart.planets.Moon?.sign_index]);
 
   const houseCols = useMemo<Column<HouseRow>[]>(() => [
     { key: "h", label: t("house"), width: 64, render: (h) => String(h.house) },
@@ -545,27 +617,30 @@ export function ChartTab({
                 </Card>
               ))}
             </View>
-            <Section title="All divisional charts (planet signs)">
-              <DataTable
-                scroll
-                columns={[
-                  { key: "g", label: t("graha"), width: 88, render: (r: { planet: string }) => <Text style={styles.b}>{r.planet === "Lagna" ? t("asc") : T(r.planet)}</Text> },
-                  ...SHODASHVARGA_CHARTS.map((v) => ({
-                    key: v,
-                    label: v,
-                    width: 64,
-                    render: (r: { planet: string }) => {
-                      const sign = v === "D1"
-                        ? (r.planet === "Lagna" ? chart.lagna.sign : chart.planets[r.planet]?.sign)
-                        : (r.planet === "Lagna" ? chart.vargas?.[v]?.lagna : chart.vargas?.[v]?.planets?.[r.planet]);
-                      return sign ? abbr(sign) : "—";
-                    },
-                  })),
-                ]}
-                rows={["Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"].map((planet) => ({ planet }))}
-                rowKey={(r) => r.planet}
-              />
-            </Section>
+            <View testID="chart-vargas-all-table">
+              <Section title={t("vargas_all")}>
+                <DataTable
+                  scroll
+                  columns={[
+                    { key: "g", label: t("graha"), width: 88, render: (r: { planet: string }) => <Text style={styles.b}>{r.planet === "Lagna" ? t("asc") : T(r.planet)}</Text> },
+                    ...SHODASHVARGA_CHARTS.map((v) => ({
+                      key: v,
+                      label: v,
+                      subLabel: t(`varga_${v.toLowerCase()}`).replace(/\s*\([^)]*\)/g, "").trim(),
+                      width: 108,
+                      render: (r: { planet: string }) => {
+                        const sign = v === "D1"
+                          ? (r.planet === "Lagna" ? chart.lagna.sign : chart.planets[r.planet]?.sign)
+                          : (r.planet === "Lagna" ? chart.vargas?.[v]?.lagna : chart.vargas?.[v]?.planets?.[r.planet]);
+                        return sign ? signShort(sign) : "—";
+                      },
+                    })),
+                  ]}
+                  rows={["Lagna", "Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"].map((planet) => ({ planet }))}
+                  rowKey={(r) => r.planet}
+                />
+              </Section>
+            </View>
           </Section>
         </View>
       )}
@@ -1012,7 +1087,7 @@ export function ChartTab({
       {showCharts && (
         <>
           <Section title={t("positions")}>
-            <DataTable scroll columns={planetCols} rows={rows} rowKey={(r) => r.name} />
+            <DataTable scroll columns={planetCols} rows={positionRows} rowKey={(r) => r.name} />
           </Section>
           <Section title={t("houses_title")}>
             <DataTable scroll columns={houseCols} rows={chart.houses} rowKey={(h) => String(h.house)} />
@@ -1025,6 +1100,14 @@ export function ChartTab({
 
 const useStyles = makeStyles((t) => ({
   b: { fontFamily: t.fonts.semibold, fontSize: 14 },
+  grahaCell: { flexDirection: "row", alignItems: "center", gap: 6 },
+  retroBadge: {
+    backgroundColor: t.colors.fill,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  retroText: { fontFamily: t.fonts.semibold, fontSize: 11, color: t.colors.muted },
   cellText: { fontSize: 14 },
   muted: { fontSize: 14, color: t.colors.muted },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginVertical: spacing.xs },

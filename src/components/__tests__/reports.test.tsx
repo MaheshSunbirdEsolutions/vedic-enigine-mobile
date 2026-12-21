@@ -2,7 +2,7 @@
  * Every report renders a real engine response (fixtures from POST /report/<id>), and the
  * Reports tab offers all 12 categories with the same labels as the web app.
  */
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import full from "@/__fixtures__/reports/full.json";
@@ -145,6 +145,17 @@ describe("report views render real engine data", () => {
     expect(screen.queryByTestId("full-chart-D6")).toBeNull();
     for (const d of ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"]) {
       expect(screen.getByTestId(`full-chart-${d}`)).toBeTruthy();
+    }
+    const vargasTable = within(screen.getByTestId("full-vargas-all-table"));
+    for (const [d, sub] of [
+      ["D1", "Rashi"], ["D2", "Hora"], ["D3", "Drekkana"], ["D4", "Chaturthamsa"],
+      ["D7", "Saptamsa"], ["D9", "Navamsa"], ["D10", "Dashamsa"], ["D12", "Dwadashamsa"],
+      ["D16", "Shodashamsa"], ["D20", "Vimsamsa"], ["D24", "Chaturvimsamsa"],
+      ["D27", "Nakshatramsa / Bhamsa"], ["D30", "Trimsamsa"], ["D40", "Khavedamsa"],
+      ["D45", "Akshavedamsa"], ["D60", "Shashtiamsa"],
+    ] as const) {
+      expect(vargasTable.getByText(d)).toBeTruthy();
+      expect(vargasTable.getByText(sub)).toBeTruthy();
     }
   });
 
@@ -411,5 +422,226 @@ describe("Reports tab", () => {
     await fireEvent.press(screen.getByTestId("report-brihat"));
     expect(await screen.findByTestId("brihat-kundli-report")).toBeTruthy();
     expect(mockApi.reports.raw).toHaveBeenCalledWith("brihat-kundli", expect.any(Object), expect.anything());
+  });
+
+  it("renders Tri-Pataki Chakra single-row banner cards and Masapravesha table with Year lord and Hora lord", async () => {
+    const varsh = {
+      age: 32,
+      tajika: {
+        year_lord: "Jupiter",
+        muntha: { sign: "Virgo", in_house: 2 },
+        tri_pataki: {
+          moon_banner: 2,
+          vedha_note: "Moon banner receives Jupiter influence.",
+          banners: {
+            1: [{ planet: "Sun", house: 3, malefic: true }],
+            2: [{ planet: "Jupiter", house: 5, malefic: false }],
+            3: [],
+          },
+        },
+        masapravesha: [
+          {
+            month: 1,
+            active: true,
+            moment: "2026-12-18T10:15",
+            lagna: "Leo",
+            lagna_degree: "12°30′",
+            moon_sign: "Sagittarius",
+            moon_house: 5,
+            muntha_sign: "Virgo",
+            vara_lord: "Friday",
+            hora_lord: "Venus",
+          },
+        ],
+      },
+    };
+    await renderWithProviders(<VarshphalReport r={varsh} books={books} />);
+    expect(screen.getByText("Tri-Pataki Chakra & Masapravesha (12 Monthly Returns)")).toBeTruthy();
+    expect(screen.getByTestId("tripataki-banner-1")).toBeTruthy();
+    expect(screen.getByTestId("tripataki-banner-2")).toBeTruthy();
+    expect(screen.getByTestId("tripataki-banner-3")).toBeTruthy();
+    expect(screen.getByText("Now")).toBeTruthy();
+    expect(screen.getByText("Friday")).toBeTruthy();
+    expect(screen.getByText("Venus")).toBeTruthy();
+  });
+
+  it("renders Tajika Aspects (Deepthaamsha) and Sahams tables with web columns and counts", async () => {
+    const varsh = {
+      age: 32,
+      tajika: {
+        year_lord: "Jupiter",
+        muntha: { sign: "Virgo", in_house: 2 },
+        tajika_aspects: [
+          {
+            fast: "Mercury",
+            slow: "Jupiter",
+            aspect: "Trine",
+            angle: 120,
+            orb_dms: "1°12'00\"",
+            max_orb: 8,
+            applying: true,
+            nature: "favorable",
+          },
+        ],
+        sahams: [
+          {
+            key: "punya",
+            name: "Punya Saham",
+            formula: "Moon - Sun + Asc",
+            sign: "Taurus",
+            degree: "14°20'10\"",
+            nakshatra: "Rohini",
+            pada: 2,
+            house: 10,
+            saham_lord: "Venus",
+            lord_house: 4,
+            lord_dignity: "own",
+            lord_aspects_saham: true,
+            aspect: "Opposition (180°)",
+            fructifies: true,
+            meaning: "Merit and good fortune",
+          },
+          {
+            key: "vidya",
+            name: "Vidya Saham",
+            formula: "Sun - Moon + Asc",
+            sign: "Gemini",
+            degree: "5°00'00\"",
+            nakshatra: "Mrigashira",
+            pada: 4,
+            house: 11,
+            saham_lord: "Mercury",
+            lord_house: 2,
+            lord_dignity: "friend",
+            lord_aspects_saham: false,
+            fructifies: false,
+            meaning: "Education and learning",
+          },
+        ],
+      },
+    };
+    await renderWithProviders(<VarshphalReport r={varsh} books={books} />);
+    await fireEvent.press(screen.getByText("Tajika Aspects (Deepthaamsha) (1)"));
+    expect(screen.getByText("Fast")).toBeTruthy();
+    expect(screen.getByText("Slow")).toBeTruthy();
+    expect(screen.getByText("Max Orb")).toBeTruthy();
+    expect(screen.getByText("Motion")).toBeTruthy();
+    expect(screen.getByText("Trine (120°)")).toBeTruthy();
+    expect(screen.getByText("8°")).toBeTruthy();
+    expect(screen.getByText("Applying (Ithasala)")).toBeTruthy();
+
+    expect(screen.getByText("All Sahams (2)")).toBeTruthy();
+    expect(screen.getByText("Active / Fructifying (1)")).toBeTruthy();
+    expect(screen.getByText("Saham")).toBeTruthy();
+    expect(screen.getByText("Formula")).toBeTruthy();
+    expect(screen.getByText("Lord Aspect")).toBeTruthy();
+    expect(screen.queryByText("Status")).toBeNull();
+    expect(screen.getByText("Venus (H4, own)")).toBeTruthy();
+    expect(screen.getByText("Vidya Saham")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("saham-filter-active"));
+    expect(screen.queryByText("Vidya Saham")).toBeNull();
+    expect(screen.getByText("Punya Saham")).toBeTruthy();
+  });
+
+  it("renders Solar Return Chart, Planetary Positions, Panchavargiya Raw/Score, and Mudda & Patyayini tables", async () => {
+    const varsh = {
+      age: 32,
+      tajika: {
+        year: 2026,
+        overview: "Year Lord (Varshash) is Mars.",
+        moment: "2026-07-10T23:46+05:30",
+        valid_until: "2027-07-11T05:50+05:30",
+        daytime: false,
+        vara_lord: "Venus",
+        hora_lord: "Saturn",
+        varshash: {
+          planet: "Jupiter",
+          sign: "Gemini",
+          house: 11,
+          dignity: "enemy",
+          panchavargiya_bala: 10,
+          selection_basis: "Strongest Pancha-Adhikari planet aspecting Varsha Lagna",
+        },
+        muntha: {
+          sign: "Virgo",
+          house: 2,
+          natal_lagna: "Aries",
+          lord: "Mercury",
+          lord_house: 11,
+          lord_dignity: "own",
+          lord_aspects_muntha: true,
+          nature: "favorable",
+          note: "Muntha brings steady progress.",
+        },
+        chart: {
+          lagna: { sign: "Leo", sign_index: 5, degree_in_sign: "10°15'" },
+          ayanamsa: { dms: "24°12'00\"" },
+          planets: {
+            Jupiter: {
+              sign: "Gemini",
+              sign_index: 3,
+              degree_in_sign: "14°10'",
+              longitude: 74.17,
+              nakshatra: { name: "Ardra", pada: 3 },
+              house: 11,
+              dignity: "enemy",
+              speed: 0.12,
+              retrograde: false,
+            },
+          },
+        },
+        panchavargiya_bala: [
+          { planet: "Jupiter", kshetra: 15, uchcha: 10, hadda: 7.5, drekkana: 5, navamsha: 2.5, raw_total: 40, total: 10, grade: "moderate" },
+        ],
+        harsha_bala: [
+          { planet: "Jupiter", sthana: 5, uchcha_own: 0, gender_sign: 5, dina_ratri: 5, total: 15 },
+        ],
+        mudda_dasha: {
+          starting_lord: "Jupiter",
+          year_days: 365.25,
+          periods: [
+            {
+              lord: "Jupiter",
+              house: 11,
+              owned_houses: [5, 8],
+              strength: "moderate",
+              days: 48.7,
+              start: "2026-12-18T10:15",
+              end: "2027-02-05T10:15",
+              active: true,
+              sub: [
+                { lord: "Saturn", days: 7.7, start: "2026-12-26T00:00", end: "2027-01-03T00:00", active: true },
+              ],
+            },
+          ],
+        },
+        patyayini_dasha: {
+          periods: [
+            { lord: "Lagna", degree_in_sign: 10.25, span_deg: 3.9, house: 1, days: 30.1, start: "2026-12-18T10:15", end: "2027-01-17T12:00", active: true },
+          ],
+        },
+      },
+      lal_kitab: {
+        annual_houses: { Sun: 1, Moon: 4, Mars: 3 },
+      },
+    };
+    await renderWithProviders(<VarshphalReport r={varsh} books={books} />);
+    expect(screen.getByText("Tajika Varsha (Solar Return) — 2026")).toBeTruthy();
+    expect(screen.getByText(/Annual Overview:/)).toBeTruthy();
+    expect(screen.getByText("Aspected by Muntha Lord")).toBeTruthy();
+    expect(screen.getByTestId("varsh-tajika-chart")).toBeTruthy();
+    expect(screen.getByTestId("varsh-tajika-lk-chart")).toBeTruthy();
+    expect(screen.getByText(/Solar Return Chart \(Tajika\)/)).toBeTruthy();
+    expect(screen.getByText("Solar Return Planetary Positions")).toBeTruthy();
+    expect(screen.getByText("Raw (/80)")).toBeTruthy();
+    expect(screen.getByText("Score (/20)")).toBeTruthy();
+    expect(screen.getByText("40")).toBeTruthy();
+    expect(screen.getByText("Mudda Dasha (Vimshottari) & Patyayini Dasha")).toBeTruthy();
+    expect(screen.getByText("Span°")).toBeTruthy();
+    expect(screen.getByText("3.9°")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("mudda-row-Jupiter"));
+    expect(screen.getByText(/Jupiter \/ Saturn/)).toBeTruthy();
   });
 });

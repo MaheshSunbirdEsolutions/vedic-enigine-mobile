@@ -4,7 +4,7 @@
  * Port of web/components/DailyReport.tsx.
  */
 import { View } from "react-native";
-import { Block, Bullets, Fold, H2, H3, LabelLine, Note, P, rateTone } from "@/components/reports/parts";
+import { Block, Bullets, Fold, H2, LabelLine, Note, P, rateTone } from "@/components/reports/parts";
 import { Chip, Stat, StatRow, Text } from "@/components/ui";
 import { formatDate, formatTime } from "@/domain/format";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -193,18 +193,23 @@ export function DailyView({
       <AreaOutlookList areas={r.areas} />
 
       {r.health_watch?.length ? (
-        <View testID="daily-health-watch">
-          <H3>{t("health_watch_today")}</H3>
-          {r.health_watch.map((hw) => (
-            <Block
-              key={`${hw.kind}-${hw.nakshatra}`}
-              tone="neutral"
-              title={`${hw.kind === "birth" ? t("birth_nak_watch") : t("today_nak_watch")}: ${T(hw.nakshatra)} — ${hw.parts}`}
-            >
-              <P muted>{hw.watch}</P>
-            </Block>
-          ))}
-          <Note>{t("health_disclaimer")}</Note>
+        <View testID="daily-health-watch" style={s.tipWrap}>
+          <View style={[s.tipCard, { borderLeftColor: theme.colors.accent, backgroundColor: theme.colors.card }, theme.shadow]}>
+            <Text variant="muted" style={s.hwHeading}>{t("health_watch")}</Text>
+            {r.health_watch.map((hw) => {
+              const starLabel = hw.kind === "birth" ? t("birth_nak_watch") : t("today_nak_watch");
+              const watchTxt = hw.watch.trim();
+              const wrappedWatch = watchTxt.startsWith("(") ? watchTxt : `(${watchTxt})`;
+              return (
+                <Text key={`${hw.kind}-${hw.nakshatra}`} style={s.hwLine}>
+                  <Text weight="bold">{`${starLabel} (${T(hw.nakshatra)}): `}</Text>
+                  <Text>{`${hw.parts} `}</Text>
+                  <Text variant="small" style={s.scoreText}>{wrappedWatch}</Text>
+                </Text>
+              );
+            })}
+            <Note>{t("health_disclaimer")}</Note>
+          </View>
         </View>
       ) : null}
 
@@ -241,6 +246,8 @@ const useStyles = makeStyles((t) => ({
   chandraMeta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 4 },
   dashaMeta: { flexDirection: "column", alignItems: "flex-start", gap: 4, marginTop: 4 },
   tipWrap: { marginBottom: spacing.md },
+  hwHeading: { fontSize: 13.5, lineHeight: 19, marginBottom: 4 },
+  hwLine: { fontSize: 13.5, lineHeight: 20 },
   tipCard: {
     borderRadius: 14,
     padding: spacing.md,

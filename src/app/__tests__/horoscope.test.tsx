@@ -191,6 +191,10 @@ describe("Horoscope screen", () => {
     expect(screen.getByText(/2, 6, 9/)).toBeTruthy();
     expect(screen.getByText(/Lakshmi \(Parashurama\)/)).toBeTruthy();
     expect(screen.getByTestId("daily-health-watch")).toBeTruthy();
+    expect(screen.getByText("Health watch from nakshatras (body parts & tendencies)")).toBeTruthy();
+    expect(screen.getByText(/Birth star \(Purva Phalguni\):/)).toBeTruthy();
+    expect(screen.getByText(/Today's star \(Mrigashira\):/)).toBeTruthy();
+    expect(screen.queryByText(/Body watch \(today's nakshatra\)/)).toBeNull();
     expect(screen.getByText(/Moon in Gemini \(11th from Moon\)/)).toBeTruthy();
   });
 

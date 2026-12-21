@@ -483,7 +483,7 @@ function fullBody(r: Json, tr: Translator, style: ChartStyle = "north"): string 
     ${h3(tr.t("positions"))}${table([tr.t("graha"), tr.t("sign"), tr.t("degree"), tr.t("nakshatra"), tr.t("house"), tr.t("dignity")], planetRows)}
     ${h3(tr.t("bhav_table"))}${table(["#", tr.t("bhav"), tr.t("meaning"), tr.t("sign"), tr.t("lord_in"), tr.t("occupants")], bhavRows)}
     ${h3(tr.t("planets_explained"))}${(r.placements ?? []).map((pl: Json) => placementHtml(pl, tr)).join("")}
-    ${j?.karakas ? `${h3(tr.t("karakas"))}${table(["", tr.t("graha"), tr.t("meaning")], Object.entries<Json>(j.karakas).map(([k, v]) => [k, tr.T(v.planet), v.meaning]))}` : ""}
+    ${j?.karakas ? `${h3(tr.t("karakas"))}${table([tr.t("karaka_role"), tr.t("graha"), tr.t("meaning")], Object.entries<Json>(j.karakas).map(([k, v]) => [k, tr.T(v.planet), v.meaning]))}` : ""}
     ${av?.sav ? `${h3(tr.t("sav"))}${table([...(av.signs ?? []).map(tr.T), "Σ"], [[...(av.sav ?? []).map(String), String(savTotal)]])}` : ""}
     ${r.dasha?.mahadashas ? `${h3(tr.t("dasha_ad"))}${r.dasha.mahadashas.map((md: Json) => `<div class="card"><strong>${esc(tr.T(md.lord))} · ${esc(formatDate(md.start, tr.lang))} → ${esc(formatDate(md.end, tr.lang))}</strong>${note((md.sub ?? []).map((a: Json) => `${tr.T(a.lord)} ${ym(a.start)}`).join(" · "))}</div>`).join("")}` : ""}
     ${h2(tr.t("tab_interp"))}${(r.interpretation ?? []).map((f: Json) => `<div class="card"><strong>${esc(f.name)}</strong>${p(f.text)}${note(`${tr.t("source")}: ${f.source}`)}</div>`).join("")}
