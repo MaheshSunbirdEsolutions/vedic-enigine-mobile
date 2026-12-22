@@ -5,6 +5,7 @@ import { Text } from "./Text";
 export type Column<T> = {
   key: string;
   label: string;
+  subLabel?: string;
   flex?: number;
   /** Fixed width, used when the table scrolls sideways. */
   width?: number;
@@ -24,7 +25,12 @@ export function DataTable<T>({ columns, rows, rowKey, highlight, scroll }: {
   const table = (
     <View style={[styles.inner, scroll && styles.innerScroll]}>
       <View style={[styles.row, styles.head]}>
-        {columns.map((c) => <Text key={c.key} variant="label" style={[styles.cell, size(c)]}>{c.label}</Text>)}
+        {columns.map((c) => (
+          <View key={c.key} style={[styles.cell, size(c)]}>
+            <Text variant="label">{c.label}</Text>
+            {c.subLabel ? <Text variant="small" style={styles.subLabel}>{c.subLabel}</Text> : null}
+          </View>
+        ))}
       </View>
       {rows.map((r, i) => (
         <View key={rowKey(r, i)} style={[styles.row, i === rows.length - 1 && styles.last, highlight?.(r) && styles.hl]}>
@@ -59,5 +65,6 @@ const useStyles = makeStyles((t) => ({
   last: { borderBottomWidth: 0 },
   hl: { backgroundColor: t.colors.accentSoft },
   cell: { paddingHorizontal: 4, justifyContent: "center" },
+  subLabel: { fontSize: 10.5, lineHeight: 14, marginTop: 1 },
   text: { fontSize: 14, lineHeight: Math.round(20 * t.fonts.lineScale) },
 }));

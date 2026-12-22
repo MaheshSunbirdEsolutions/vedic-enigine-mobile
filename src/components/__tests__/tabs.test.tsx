@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import * as Print from "expo-print";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { engineApi } from "@/api";
 import chart from "@/__fixtures__/chart.json";
 import dasha from "@/__fixtures__/dasha.json";
@@ -198,6 +197,17 @@ describe("tabs render real engine responses", () => {
     expect(screen.getByTestId("shodashvarga-list")).toBeTruthy();
     for (const v of ["D1", "D2", "D3", "D4", "D7", "D9", "D10", "D12", "D16", "D20", "D24", "D27", "D30", "D40", "D45", "D60"]) {
       expect(screen.getByTestId(`shodash-${v}`)).toBeTruthy();
+    }
+    const vargasTable = within(screen.getByTestId("chart-vargas-all-table"));
+    for (const [v, sub] of [
+      ["D1", "Rashi"], ["D2", "Hora"], ["D3", "Drekkana"], ["D4", "Chaturthamsa"],
+      ["D7", "Saptamsa"], ["D9", "Navamsa"], ["D10", "Dashamsa"], ["D12", "Dwadashamsa"],
+      ["D16", "Shodashamsa"], ["D20", "Vimsamsa"], ["D24", "Chaturvimsamsa"],
+      ["D27", "Nakshatramsa / Bhamsa"], ["D30", "Trimsamsa"], ["D40", "Khavedamsa"],
+      ["D45", "Akshavedamsa"], ["D60", "Shashtiamsa"],
+    ] as const) {
+      expect(vargasTable.getByText(v)).toBeTruthy();
+      expect(vargasTable.getByText(sub)).toBeTruthy();
     }
   }, 15000);
 

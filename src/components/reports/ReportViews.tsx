@@ -10,7 +10,7 @@ import { TransitsTable } from "@/components/horoscope/parts";
 import { Button, Chip, DataTable, IconButton, SegmentedControl, Stat, StatRow, Text, TextField } from "@/components/ui";
 import { type BabyNamesReportData } from "@/domain/babyNames";
 import { todayIn } from "@/domain/birth";
-import { labelsBySign, SHODASHVARGA_CHARTS, signIndex } from "@/domain/chart";
+import { labelsBySign, retrogrades, SHODASHVARGA_CHARTS, signIndex } from "@/domain/chart";
 import { isCurrent } from "@/domain/dasha";
 import { evaluateKaalSarpParihara, evaluateMangalDoshaParihara } from "@/domain/doshaCancellations";
 import { formatDate, humanize } from "@/domain/format";
@@ -145,51 +145,157 @@ export function FullReport({ r }: { r: Json }) {
       <BhavTable rows={r.bhavas} />
       <H3>{t("planets_explained")}</H3>
       {r.placements.map((pl: Json) => <PlacementCard key={pl.planet} pl={pl} />)}
-      <H3>{t("vargas_all")}</H3>
-      <DataTable scroll rows={["Lagna", ...Object.keys(c.planets)]} rowKey={(p) => p} columns={[
-        { key: "g", label: t("graha"), width: 80, render: (p) => <Text weight="semibold">{T(p)}</Text> },
-        ...vargas.map((D) => ({ key: D, label: D, width: 54, render: (p: string) => short(p === "Lagna" ? c.vargas[D].lagna : c.vargas[D].planets[p]) })),
-      ]} />
-      {j?.karakamsa && j?.swamsa && j?.arudha_chart ? (
-        <>
-          <H3>{t("chart_karakamsa_arudha")}</H3>
-          <ChartGrid>
-            <MiniChart
-              caption={`${t("karakamsa_lagna")}: ${T(j.karakamsa.lagna_sign)}`}
-              lagna={Math.max(0, (j.karakamsa.lagna_sign_index ?? 1) - 1)}
-              planets={Object.fromEntries(
-                Object.entries<string>(j.karakamsa.planets ?? {}).map(([p, s]) => [p, signIndex(s)]),
-              )}
-            />
-            <MiniChart
-              caption={`${t("swamsa_houses")}: ${T(j.swamsa.lagna_sign ?? j.karakamsa.lagna_sign)}`}
-              lagna={Math.max(0, (j.swamsa.lagna_sign_index ?? j.karakamsa.lagna_sign_index ?? 1) - 1)}
-              planets={Object.fromEntries(
-                Object.entries<string>(j.swamsa.planets ?? {}).map(([p, s]) => [p, signIndex(s)]),
-              )}
-            />
-            <MiniChart
-              caption={`${t("arudha_lagna")}: ${T(j.arudhas?.AL ?? "")}`}
-              lagna={Math.max(0, signIndex(j.arudhas?.AL ?? c.lagna.sign))}
-              planets={Object.fromEntries(
-                Object.entries<string>(j.arudha_chart.padas_by_sign ?? {}).map(([s, list]) => [String(list), signIndex(s)]),
-              )}
-            />
-          </ChartGrid>
-        </>
-      ) : null}
+      <View testID="full-vargas-all-table">
+        <H3>{t("vargas_all")}</H3>
+        <DataTable scroll rows={["Lagna", ...Object.keys(c.planets)]} rowKey={(p) => p} columns={[
+          { key: "g", label: t("graha"), width: 88, render: (p) => <Text weight="semibold">{T(p)}</Text> },
+          ...vargas.map((D) => {
+            const k = `varga_${D.toLowerCase()}`;
+            const raw = t(k);
+            const subLabel = raw !== k ? raw.replace(/\s*\([^)]*\)/g, "").trim() : undefined;
+            return {
+              key: D,
+              label: D,
+              subLabel,
+              width: 108,
+              render: (p: string) => short(p === "Lagna" ? c.vargas[D].lagna : c.vargas[D].planets[p]),
+            };
+          }),
+        ]} />
+      </View>
+      {j?.karakamsa && j?.swamsa && j?.arudha_chart ? (() => {
+        const km = j.karakamsa;
+        const sw = j.swamsa;
+        const ac = j.arudha_chart;
+        const signIdxOf = (v: Json) => (
+          typeof v === "string"
+            ? signIndex(v)
+            : typeof v?.sign_index === "number"
+              ? Math.max(0, (v.sign_index - 1) % 12)
+              : signIndex(String(v?.sign ?? "Aries"))
+        );
+        const kmSigns = Object.fromEntries(
+          Object.entries<Json>(km.planets ?? {}).map(([p, v]) => [p, signIdxOf(v)]),
+        );
+        const swSigns = Object.fromEntries(
+          Object.entries<Json>(sw.planets ?? {}).map(([p, v]) => [p, signIdxOf(v)]),
+        );
+        const retroMap = retrogrades(c);
+        const alSign = ac.al_sign ?? j.arudhas?.AL ?? c.lagna.sign;
+        const ulSign = ac.ul_sign ?? j.arudhas?.UL ?? "";
+        const alIdx = signIndex(alSign);
+        const arBySignRaw = (ac.by_sign ?? ac.padas_by_sign ?? {}) as Record<string, string[] | string>;
+        const arBySignGrid = SIGNS.map((sg) => {
+          const val = arBySignRaw[sg];
+          return Array.isArray(val) ? val : val ? [String(val)] : [];
+        });
+        const chartStyle = usePreferences.getState().chartStyle;
+        const kmHasDetails = Object.values<Json>(km.planets ?? {}).some((v) => v && typeof v === "object" && "house" in v);
+
+        return (
+          <>
+            <H3>{t("chart_karakamsa_arudha")}</H3>
+            <StatRow>
+              {km.atmakaraka ? <Stat label="Atmakaraka (AK)" value={T(km.atmakaraka)} /> : null}
+              <Stat label={t("karakamsa_lagna")} value={T(km.lagna_sign)} />
+              <Stat label={t("arudha_lagna")} value={T(alSign)} />
+              {ulSign ? <Stat label={t("upapada_lagna")} value={T(ulSign)} /> : null}
+              {sw.ishta_sign ? (
+                <Stat
+                  label="Ishta Indicator (12th Swamsa)"
+                  value={`${T(sw.ishta_sign)}${Array.isArray(sw.ishta_planets) && sw.ishta_planets.length ? ` · ${sw.ishta_planets.map(T).join(", ")}` : ""}`}
+                />
+              ) : null}
+            </StatRow>
+            <ChartGrid>
+              <MiniChart
+                caption={`${t("karakamsa_chart")} · ${T(km.lagna_sign)}`}
+                lagna={Math.max(0, (km.lagna_sign_index ?? 1) - 1)}
+                planets={kmSigns}
+                retro={retroMap}
+              />
+              <MiniChart
+                caption={`${t("swamsa_chart")} · ${T(sw.lagna_sign ?? km.lagna_sign)}`}
+                lagna={Math.max(0, (sw.lagna_sign_index ?? km.lagna_sign_index ?? 1) - 1)}
+                planets={swSigns}
+              />
+              <View style={{ width: "100%", maxWidth: 320, alignSelf: "center", gap: 6 }}>
+                <Text variant="label" style={{ textAlign: "center" }}>{t("arudha_chart")}</Text>
+                <KundliChart
+                  variant={chartStyle}
+                  lagna={Math.max(0, (c.lagna.sign_index ?? 1) - 1)}
+                  ascLabel={t("asc")}
+                  centreLabel={t("arudha_short")}
+                  signLabel={(sg) => T(sg).slice(0, 3)}
+                  bySign={arBySignGrid}
+                />
+              </View>
+              <MiniChart
+                caption={`${t("arudha_lagna")} · ${T(alSign)}`}
+                lagna={alIdx >= 0 ? alIdx : Math.max(0, (c.lagna.sign_index ?? 1) - 1)}
+                planets={kmSigns}
+                retro={retroMap}
+              />
+            </ChartGrid>
+            {kmHasDetails && (
+              <>
+                <H3>Karakamsa &amp; Swamsa Planetary Houses</H3>
+                <DataTable
+                  scroll
+                  rows={Object.entries<Json>(km.planets ?? {})}
+                  rowKey={([p]) => p}
+                  columns={[
+                    { key: "g", label: t("graha"), width: 90, render: ([p]) => <Text weight="semibold">{T(p)}</Text> },
+                    { key: "k", label: "Karaka", width: 74, render: ([, kv]) => (kv.karaka ? <Chip tone="mixed" label={kv.karaka} /> : "—") },
+                    { key: "s1", label: `${t("sign")} (D1)`, width: 105, render: ([, kv]) => T(kv.sign ?? "") },
+                    { key: "rh", label: "Rashi H", width: 72, render: ([, kv]) => String(kv.rashi_house ?? "—") },
+                    { key: "kh", label: "Karakamsa H", width: 102, render: ([, kv]) => <Text weight="semibold">{String(kv.house ?? "—")}</Text> },
+                    {
+                      key: "s9",
+                      label: `D9 ${t("sign")}`,
+                      width: 105,
+                      render: ([p]) => (sw.planets?.[p]?.sign ? T(sw.planets[p].sign) : "—"),
+                    },
+                    {
+                      key: "sh",
+                      label: "Swamsa H",
+                      width: 88,
+                      render: ([p]) => <Text weight="semibold">{String(sw.planets?.[p]?.house ?? "—")}</Text>,
+                    },
+                  ]}
+                />
+              </>
+            )}
+          </>
+        );
+      })() : null}
       <H3>{t("karakas")}</H3>
       <DataTable rows={Object.entries<any>(j.karakas)} rowKey={([k]) => k} columns={[
-        { key: "k", label: "", flex: 0.6, render: ([k]) => <Text weight="semibold">{k}</Text> },
+        { key: "k", label: t("karaka_role"), flex: 0.6, render: ([k]) => <Text weight="semibold">{k}</Text> },
         { key: "p", label: t("graha"), flex: 0.8, render: ([, v]) => T(v.planet) },
         { key: "m", label: t("meaning"), flex: 1.6, render: ([, v]) => <Text variant="small">{v.meaning}</Text> },
       ]} />
       <H3>{t("arudhas")}</H3>
-      <DataTable rows={Object.entries<any>(j.arudhas)} rowKey={([k]) => k} columns={[
-        { key: "k", label: "", render: ([k]) => <Text weight="semibold">{k}</Text> },
-        { key: "s", label: t("sign"), render: ([, v]) => T(v) },
-        { key: "h", label: t("house"), render: ([k]) => String(j.arudha_houses[k]) },
-      ]} />
+      {Array.isArray(j.arudha_chart?.rows) && j.arudha_chart.rows.length > 0 ? (
+        <DataTable
+          scroll
+          rows={j.arudha_chart.rows}
+          rowKey={(rw: Json) => rw.pada}
+          columns={[
+            { key: "p", label: "Pada", width: 68, render: (rw: Json) => <Text weight="semibold">{rw.pada}</Text> },
+            { key: "s", label: t("sign"), width: 108, render: (rw: Json) => T(rw.sign) },
+            { key: "fl", label: "From Lagna", width: 96, render: (rw: Json) => `${t("house")} ${rw.house_from_lagna}` },
+            { key: "fa", label: "From AL", width: 84, render: (rw: Json) => String(rw.house_from_al ?? "—") },
+            { key: "o", label: t("occupants"), width: 165, render: (rw: Json) => (Array.isArray(rw.occupants) && rw.occupants.length ? rw.occupants.map(T).join(", ") : "—") },
+          ]}
+        />
+      ) : (
+        <DataTable rows={Object.entries<any>(j.arudhas)} rowKey={([k]) => k} columns={[
+          { key: "k", label: "", render: ([k]) => <Text weight="semibold">{k}</Text> },
+          { key: "s", label: t("sign"), render: ([, v]) => T(v) },
+          { key: "h", label: t("house"), render: ([k]) => String(j.arudha_houses[k]) },
+        ]} />
+      )}
       <H3>{t("sav")}</H3>
       <SavRow signs={av.signs.map(short)} values={av.sav} total={savTotal} />
       <H3>{t("dasha_ad")}</H3>
