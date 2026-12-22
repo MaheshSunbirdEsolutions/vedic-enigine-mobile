@@ -40,5 +40,11 @@ describe("computeJaiminiCharts", () => {
     // Arudha chart labels plotted by sign (Aries index 0 holds AL & A7; Virgo index 5 holds UL)
     expect(res.arudhaBySign[0]).toEqual(["AL", "A7"]);
     expect(res.arudhaBySign[5]).toEqual(["UL"]);
+
+    // 12th from Swamsa (Scorpio index 7 -> Libra index 6); covers text and D1 occupants on Arudha padas
+    expect(res.ishtaSign).toBe("Libra");
+    expect(res.ishtaPlanet).toBeTruthy();
+    expect(res.karakas[0].coversEn).toContain("soul");
+    expect(Array.isArray(res.arudhas[0].planetsInIt)).toBe(true);
   });
 });

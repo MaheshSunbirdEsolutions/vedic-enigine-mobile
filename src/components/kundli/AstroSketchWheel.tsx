@@ -5,9 +5,16 @@ import { useTheme } from "@/theme";
 import type { Chart } from "@/types/api";
 
 const NAK_SHORT = [
-  "Ash", "Bha", "Kri", "Roh", "Mri", "Ard", "Pun", "Pus", "Asl",
-  "Mag", "PPh", "UPh", "Has", "Chi", "Swa", "Vis", "Anu", "Jye",
-  "Mul", "PAs", "UAs", "Shr", "Dha", "Sha", "PBh", "UBh", "Rev",
+  "Ashw", "Bhar", "Krit", "Rohi", "Mrig", "Ardr", "Puna", "Push", "Ashl",
+  "Magh", "PPh", "UPha", "Hast", "Chit", "Swat", "Vish", "Anur", "Jyes",
+  "Mula", "PAsh", "UAsh", "Shra", "Dhan", "Shat", "PBha", "UBha", "Reva",
+] as const;
+
+const ELEMENT_FILL = [
+  "rgba(194, 89, 58, 0.12)",  // Fire
+  "rgba(138, 154, 91, 0.12)", // Earth
+  "rgba(74, 144, 164, 0.12)", // Air
+  "rgba(96, 118, 178, 0.12)", // Water
 ] as const;
 
 const CX = 200;
@@ -55,13 +62,14 @@ type Props = {
   abbr: (name: string) => string;
   signLabel: (idx: number) => string;
   tSign: (sign: string) => string;
+  centerTitle?: string;
   size?: number;
   testID?: string;
 };
 
 /** 360 deg Sidereal Mandala showing 27 Nakshatras, 12 Rashis, houses, and dignity-colored planets. */
 export const AstroSketchWheel = memo(function AstroSketchWheel({
-  chart, abbr, signLabel, tSign, size = 340, testID,
+  chart, abbr, signLabel, tSign, centerTitle = "Sidereal Mandala", size = 340, testID,
 }: Props) {
   const theme = useTheme();
   const c = theme.colors;
@@ -137,7 +145,7 @@ export const AstroSketchWheel = memo(function AstroSketchWheel({
             <G key={signIdx}>
               <Path
                 d={arcSector(R_SIGN, R_NAK, a1, a2)}
-                fill={isLagnaSign ? c.goodSoft : c.card}
+                fill={isLagnaSign ? c.goodSoft : ELEMENT_FILL[signIdx % 4]}
                 stroke={c.chartLine}
                 strokeWidth={1}
               />
@@ -166,8 +174,8 @@ export const AstroSketchWheel = memo(function AstroSketchWheel({
           return (
             <G key={i}>
               <Line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={i === 0 ? c.accent : c.line} strokeWidth={i === 0 ? 1.5 : 0.8} strokeDasharray={i === 0 ? undefined : "3,2"} />
-              <SvgText x={pNum.x} y={pNum.y + 3} fontSize={8.5} fontWeight="600" fill={c.muted} textAnchor="middle">
-                {String(i + 1)}
+              <SvgText x={pNum.x} y={pNum.y + 3} fontSize={8} fontWeight="600" fill={c.muted} textAnchor="middle">
+                {`H${i + 1}`}
               </SvgText>
             </G>
           );
@@ -192,7 +200,7 @@ export const AstroSketchWheel = memo(function AstroSketchWheel({
               <Line x1={dot.x} y1={dot.y} x2={stem.x} y2={stem.y} stroke={dignityColor(p.dignity)} strokeWidth={1} />
               <Circle cx={dot.x} cy={dot.y} r={2.5} fill={dignityColor(p.dignity)} />
               <SvgText x={lbl.x} y={lbl.y + 3} fontSize={10} fontWeight="700" fill={dignityColor(p.dignity)} textAnchor="middle">
-                {`${abbr(p.name)}${p.retro ? "*" : ""}`}
+                {`${abbr(p.name)}${p.retro ? "\u1D3F" : ""}`}
               </SvgText>
               <SvgText x={lbl.x} y={lbl.y + 11.5} fontSize={7.5} fill={c.muted} textAnchor="middle">
                 {`${deg}°`}
@@ -203,18 +211,20 @@ export const AstroSketchWheel = memo(function AstroSketchWheel({
 
         {/* Center Identity */}
         <Circle cx={CX} cy={CY} r={R_IN - 22} fill={c.card} stroke={c.lineSoft} strokeWidth={1} />
-        <SvgText x={CX} y={CY - 14} fontSize={11} fontWeight="700" fill={c.accent} textAnchor="middle">
-          D1 Mandala
+        <SvgText x={CX} y={CY - 14} fontSize={9.5} fontWeight="600" fill={c.muted} textAnchor="middle">
+          {centerTitle}
         </SvgText>
-        <SvgText x={CX} y={CY + 2} fontSize={9.5} fontWeight="600" fill={c.ink} textAnchor="middle">
-          {`Lag: ${tSign(chart.lagna.sign)}`}
+        <SvgText x={CX} y={CY + 4} fontSize={13} fontWeight="700" fill={c.accent} textAnchor="middle">
+          {tSign(chart.lagna.sign)}
         </SvgText>
-        <SvgText x={CX} y={CY + 16} fontSize={9.5} fill={c.muted} textAnchor="middle">
-          {`Mo: ${tSign(chart.planets.Moon?.sign ?? "")}`}
-        </SvgText>
-        <SvgText x={CX} y={CY + 30} fontSize={8.5} fill={c.muted} textAnchor="middle">
-          {chart.lagna.nakshatra.name}
-        </SvgText>
+        {(() => {
+          const nak = chart.planets.Moon?.nakshatra ?? chart.lagna.nakshatra;
+          return (
+            <SvgText x={CX} y={CY + 20} fontSize={9} fill={c.muted} textAnchor="middle">
+              {`${nak.name}${nak.pada != null ? ` (${nak.pada})` : ""}`}
+            </SvgText>
+          );
+        })()}
       </Svg>
     </View>
   );

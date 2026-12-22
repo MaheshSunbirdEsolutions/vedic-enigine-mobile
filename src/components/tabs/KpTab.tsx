@@ -12,15 +12,16 @@
 import { memo, useMemo, useState } from "react";
 import { View } from "react-native";
 import { DateField } from "@/components/form/DateField";
+import { TimeField12 } from "@/components/form/TimeField12";
 import { KundliChart } from "@/components/kundli/KundliChart";
-import { Block, Chips, H2, H3, LabelLine, Note, rateTone, type Json } from "@/components/reports/parts";
+import { Chips, H2, H3, rateTone, type Json } from "@/components/reports/parts";
 import {
   Button, Card, Chip, DataTable, FadeSwitch, InlineError, QueryView, SegmentedControl, SkeletonCards, Stat, StatRow,
-  Text, TextField,
+  Text,
 } from "@/components/ui";
-import { nowIn, todayIn } from "@/domain/birth";
+import { nowIn } from "@/domain/birth";
 import { isValidDate } from "@/domain/birthForm";
-import { humanize } from "@/domain/format";
+import { to12h, to24h, type Meridiem } from "@/domain/time12";
 import type { Tone } from "@/domain/tone";
 import { useKpReport, useKpToday } from "@/hooks/useAstro";
 import { useReportExport } from "@/hooks/useReportExport";
@@ -41,15 +42,27 @@ export const KP_SECTIONS = [
 
 export type KpSectionKey = (typeof KP_SECTIONS)[number]["key"];
 
+const ROMAN_HOUSES = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+
 const fmtHouses = (hs?: number[]) => (hs?.length ? hs.join(", ") : "—");
 const interlinkTone = (verdict?: string): Tone =>
-  verdict === "favorable" ? "good" : verdict === "challenging" ? "bad" : verdict ? "mixed" : "neutral";
+  verdict === "favorable" || verdict === "good"
+    ? "good"
+    : verdict === "challenging" || verdict === "bad"
+      ? "bad"
+      : verdict
+        ? "mixed"
+        : "neutral";
 
 function KpPlanetsCuspsSection({ r }: { r: Json }) {
   const { t, T, abbr, lang } = useI18n();
   const s = useStyles();
   const chartStyle = usePreferences((st) => st.chartStyle);
+  const setChartStyle = usePreferences((st) => st.setChartStyle);
   const asc = r.ascendant ?? {};
+  const cusps = (r.cusps ?? []) as Json[];
+  const cuspByHouse = (h: number) => cusps.find((c) => Number(c.house) === h);
+  const fmtCuspSub = (c?: Json) => (c?.sub_lord ? `${T(c.sub_lord)} → ${T(c.sub_sub_lord)}` : "—");
   const fmtPlanets = (ps?: string[]) => (ps?.length ? ps.map(T).join(", ") : "—");
   const mark = lang === "en" ? "ᴿ" : "(व)";
   const signShort = (name: string) => (lang === "en" ? name.slice(0, 3) : T(name));
@@ -86,137 +99,157 @@ function KpPlanetsCuspsSection({ r }: { r: Json }) {
       .filter((x): x is NonNullable<typeof x> => x !== null);
   }, [r.planets, asc.sign_index]);
 
+  const ascLords = [asc.sign_lord ?? asc.rashi_lord, asc.star_lord, asc.sub_lord]
+    .filter(Boolean)
+    .map((x: string) => T(x))
+    .join(" / ");
+  const ayanDeg = r.ayanamsa?.value != null ? `${Number(r.ayanamsa.value).toFixed(6)}°` : "";
+
   return (
     <View testID="kp-section-planets">
       <StatRow>
-        <Stat label={t("ayanamsa")} value={`${humanize(r.ayanamsa?.name ?? "krishnamurti")} (${r.ayanamsa?.dms ?? ""})`} />
-        <Stat label={t("lagna")} value={`${T(asc.sign)} ${asc.degree_in_sign ?? ""}`.trim()} />
-        <Stat label={t("kp_star_lord")} value={T(asc.star_lord)} />
-        <Stat label={t("kp_sub_lord")} value={T(asc.sub_lord)} />
-        <Stat label={t("kp_sub_sub_lord")} value={T(asc.sub_sub_lord)} />
+        <Stat label={t("kp_lagna_card")} value={`${T(asc.sign)} ${asc.degree_in_sign ?? ""}`.trim()}>
+          {ascLords ? <Text variant="small">{ascLords}</Text> : null}
+        </Stat>
+        <Stat label={t("kp_ayanamsa_card")} value={r.ayanamsa?.dms ?? "—"}>
+          {ayanDeg ? <Text variant="small">{ayanDeg}</Text> : null}
+        </Stat>
+        <Stat label={t("kp_cusp1_card")} value={fmtCuspSub(cuspByHouse(1))} />
+        <Stat label={t("kp_cusp7_card")} value={fmtCuspSub(cuspByHouse(7))} />
+        <Stat label={t("kp_cusp10_card")} value={fmtCuspSub(cuspByHouse(10))} />
       </StatRow>
 
+      <SegmentedControl
+        testID="kp-planets-chart-style"
+        value={chartStyle}
+        onChange={setChartStyle}
+        segments={[
+          { value: "north", label: t("north") },
+          { value: "south", label: t("south") },
+          { value: "east", label: t("east") },
+        ]}
+      />
+
       {(r.cusps?.length > 0 || r.planets?.length > 0) && (
-        <Card title={t("kp_planets_cusps")}>
-          <KundliChart
-            testID="kp-cusp-chart"
-            variant={chartStyle}
-            lagna={lagnaIdx}
-            ascLabel={t("asc")}
-            centreLabel="KP"
-            signLabel={signShort}
-            bySign={cuspBySign}
-          />
-          <View style={s.chartGap} />
-          <KundliChart
-            testID="kp-rashi-chart"
-            variant={chartStyle}
-            lagna={lagnaIdx}
-            ascLabel={t("asc")}
-            centreLabel="D1"
-            signLabel={signShort}
-            bySign={rashiBySign}
-          />
+        <>
+          <Card title={t("kp_cusp_chart_title")}>
+            <KundliChart
+              testID="kp-cusp-chart"
+              variant={chartStyle}
+              lagna={lagnaIdx}
+              ascLabel={t("asc")}
+              centreLabel="KP"
+              signLabel={signShort}
+              bySign={cuspBySign}
+            />
+          </Card>
+
+          <Card title={t("kp_rashi_chart_title")}>
+            <KundliChart
+              testID="kp-rashi-chart"
+              variant={chartStyle}
+              lagna={lagnaIdx}
+              ascLabel={t("asc")}
+              centreLabel="D1"
+              signLabel={signShort}
+              bySign={rashiBySign}
+            />
+          </Card>
+
           {shifts.length > 0 && (
-            <View style={[s.chipsInline, { marginTop: 8 }]}>
-              <Text variant="small" weight="semibold">{t("chalit_shifts") || "Shifts"}:</Text>
+            <View style={[s.chipsInline, { marginBottom: spacing.md }]} testID="kp-cusp-shifts">
+              <Text variant="small" weight="semibold">{t("kp_cusp_shifts")}</Text>
               {shifts.map((sh) => (
-                <Chip key={sh.planet} tone="mixed" label={`${T(sh.planet)} (${sh.rashiH} → ${sh.cuspH})`} />
+                <Chip key={sh.planet} tone="mixed" label={`${T(sh.planet)}: H${sh.rashiH} → Cusp ${sh.cuspH}`} />
               ))}
             </View>
           )}
-        </Card>
+        </>
       )}
 
       <H3>{t("kp_planets")}</H3>
-      <DataTable
-        scroll
-        rows={r.planets ?? []}
-        rowKey={(x: Json) => x.planet}
-        columns={[
-          {
-            key: "p",
-            label: t("graha"),
-            width: 145,
-            render: (x: Json) => (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <Text weight="semibold">{T(x.planet)}</Text>
-                {x.retrograde ? <Chip tone="neutral" label="R" /> : null}
-                {x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
-              </View>
-            ),
-          },
-          { key: "h", label: "KP House", width: 82, render: (x: Json) => <Text weight="semibold">{String(x.house)}</Text> },
-          { key: "sd", label: "Sign & Degree", width: 145, render: (x: Json) => `${T(x.sign)} ${x.degree_in_sign ?? x.degree ?? ""}` },
-          { key: "lon", label: "Longitude", width: 88, render: (x: Json) => (x.longitude != null ? `${Number(x.longitude).toFixed(2)}°` : "—") },
-          { key: "nak", label: t("nakshatra"), width: 145, render: (x: Json) => `${T(x.nakshatra)} (${x.pada})` },
-          { key: "rl", label: "RL", width: 82, render: (x: Json) => (x.sign_lord ?? x.rashi_lord) ? T(x.sign_lord ?? x.rashi_lord) : "—" },
-          { key: "nl", label: "NL", width: 82, render: (x: Json) => T(x.star_lord) },
-          { key: "sl", label: "SL", width: 82, render: (x: Json) => <Text weight="semibold">{T(x.sub_lord)}</Text> },
-          { key: "ssl", label: "SSL", width: 82, render: (x: Json) => T(x.sub_sub_lord) },
-          {
-            key: "own",
-            label: "Owned",
-            width: 84,
-            render: (x: Json) => {
-              const owned = x.owned_houses ?? x.owned ?? [];
-              return Array.isArray(owned) && owned.length > 0 ? owned.join(", ") : "—";
+      <View testID="kp-planets-table">
+        <DataTable
+          scroll
+          rows={r.planets ?? []}
+          rowKey={(x: Json) => x.planet}
+          columns={[
+            {
+              key: "p",
+              label: t("graha"),
+              width: 145,
+              render: (x: Json) => (
+                <View style={s.chipsInline}>
+                  <Text weight="semibold">{T(x.planet)}</Text>
+                  {x.retrograde ? <Chip tone="neutral" label="R" /> : null}
+                  {x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
+                </View>
+              ),
             },
-          },
-        ]}
-      />
+            { key: "h", label: "KP House", width: 82, render: (x: Json) => <Text weight="semibold">{String(x.house)}</Text> },
+            { key: "sd", label: "Sign & Degree", width: 145, render: (x: Json) => `${T(x.sign)} ${x.degree_in_sign ?? x.degree ?? ""}` },
+            { key: "lon", label: "Longitude", width: 88, render: (x: Json) => (x.longitude != null ? `${Number(x.longitude).toFixed(2)}°` : "—") },
+            { key: "nak", label: t("nakshatra"), width: 145, render: (x: Json) => `${T(x.nakshatra)} (${x.pada})` },
+            { key: "rl", label: "RL", width: 82, render: (x: Json) => (x.sign_lord ?? x.rashi_lord) ? T(x.sign_lord ?? x.rashi_lord) : "—" },
+            { key: "nl", label: "NL", width: 82, render: (x: Json) => T(x.star_lord) },
+            { key: "sl", label: "SL", width: 82, render: (x: Json) => <Text weight="semibold">{T(x.sub_lord)}</Text> },
+            { key: "ssl", label: "SSL", width: 82, render: (x: Json) => T(x.sub_sub_lord) },
+            {
+              key: "own",
+              label: "Owned",
+              width: 84,
+              render: (x: Json) => {
+                const owned = x.owned_houses ?? x.owned ?? [];
+                return Array.isArray(owned) && owned.length > 0 ? owned.join(", ") : "—";
+              },
+            },
+          ]}
+        />
+      </View>
 
-      <H3>Krishnamurti Paddhati Cusps (Placidus I–XII)</H3>
-      <DataTable
-        scroll
-        rows={r.cusps ?? []}
-        rowKey={(c: Json) => String(c.house)}
-        columns={[
-          { key: "h", label: t("house"), width: 76, render: (c: Json) => <Text weight="semibold">{`${ROMAN_HOUSES[(Number(c.house) || 1) - 1] ?? c.house} (${c.house})`}</Text> },
-          { key: "sd", label: "Sign & Degree", width: 145, render: (c: Json) => `${T(c.sign)} ${c.degree_in_sign ?? c.degree ?? ""}` },
-          { key: "lon", label: "Longitude", width: 88, render: (c: Json) => (c.longitude != null ? `${Number(c.longitude).toFixed(2)}°` : "—") },
-          { key: "n", label: t("nakshatra"), width: 145, render: (c: Json) => `${T(c.nakshatra)} (${c.pada})` },
-          { key: "rl", label: "RL", width: 82, render: (c: Json) => T(c.sign_lord ?? c.rashi_lord) },
-          { key: "nl", label: "NL", width: 82, render: (c: Json) => T(c.star_lord) },
-          { key: "sl", label: "SL", width: 82, render: (c: Json) => <Text weight="semibold">{T(c.sub_lord)}</Text> },
-          { key: "ssl", label: "SSL", width: 82, render: (c: Json) => T(c.sub_sub_lord) },
-          { key: "o", label: "Planets in it", width: 140, render: (c: Json) => fmtPlanets(c.planets) },
-        ]}
-      />
-
-      {r.node_agents ? (
-        <>
-          <H3>{t("kp_node_agents")}</H3>
-          {Object.entries<any>(r.node_agents).map(([node, ag]) => (
-            <Block key={node} tone="neutral" title={T(node)} right={<Text variant="small">{T(ag.sign_lord)} / {T(ag.star_lord)}</Text>}>
-              <LabelLine label={t("planets")}>{fmtPlanets(ag.represented_planets)}</LabelLine>
-              <LabelLine label={t("house")}>{fmtHouses(ag.represented_houses)}</LabelLine>
-            </Block>
-          ))}
-        </>
-      ) : null}
+      <H3>{t("kp_cusps")}</H3>
+      <View testID="kp-cusps-table">
+        <DataTable
+          scroll
+          rows={r.cusps ?? []}
+          rowKey={(c: Json) => String(c.house)}
+          columns={[
+            { key: "h", label: t("house"), width: 76, render: (c: Json) => <Text weight="semibold">{`${ROMAN_HOUSES[(Number(c.house) || 1) - 1] ?? c.house} (${c.house})`}</Text> },
+            { key: "sd", label: "Sign & Degree", width: 145, render: (c: Json) => `${T(c.sign)} ${c.degree_in_sign ?? c.degree ?? ""}` },
+            { key: "lon", label: "Longitude", width: 88, render: (c: Json) => (c.longitude != null ? `${Number(c.longitude).toFixed(2)}°` : "—") },
+            { key: "n", label: t("nakshatra"), width: 145, render: (c: Json) => `${T(c.nakshatra)} (${c.pada})` },
+            { key: "rl", label: "RL", width: 82, render: (c: Json) => T(c.sign_lord ?? c.rashi_lord) },
+            { key: "nl", label: "NL", width: 82, render: (c: Json) => T(c.star_lord) },
+            { key: "sl", label: "SL", width: 82, render: (c: Json) => <Text weight="semibold">{T(c.sub_lord)}</Text> },
+            { key: "ssl", label: "SSL", width: 82, render: (c: Json) => T(c.sub_sub_lord) },
+            { key: "o", label: "Planets in it", width: 140, render: (c: Json) => fmtPlanets(c.planets) },
+          ]}
+        />
+      </View>
     </View>
   );
 }
 
 function RulingPlanetsCard({ rps }: { rps: Json }) {
   const { t, T } = useI18n();
+  const s = useStyles();
   if (!rps) return null;
   const strongSet = new Set<string>(rps.strong_rps ?? []);
+  const fmtTriplet = (pt: Json) =>
+    pt ? [pt.sign_lord ?? pt.rashi_lord, pt.star_lord, pt.sub_lord].filter(Boolean).map(T).join(" / ") : "—";
+  const calcAt = String(rps.at ?? "").replace("T", " ").slice(0, 16) || "—";
+
   return (
-    <Block tone="accent" title={t("kp_ruling_planets")} right={<Text variant="small">{rps.at ?? ""}</Text>}>
-      <LabelLine label={t("vara_lord")}>{T(rps.day_lord)}</LabelLine>
-      {rps.ascendant ? (
-        <LabelLine label={t("lagna")}>
-          {`${T(rps.ascendant.sign)} · ${T(rps.ascendant.sign_lord)} / ${T(rps.ascendant.star_lord)} / ${T(rps.ascendant.sub_lord)}`}
-        </LabelLine>
-      ) : null}
-      {rps.moon ? (
-        <LabelLine label={t("moon_sign")}>
-          {`${T(rps.moon.sign)} · ${T(rps.moon.sign_lord)} / ${T(rps.moon.star_lord)} / ${T(rps.moon.sub_lord)}`}
-        </LabelLine>
-      ) : null}
-      <Chips>
+    <View testID="kp-ruling-planets-card">
+      <H3>{t("kp_ruling_planets")}</H3>
+      <StatRow>
+        <Stat label={t("kp_rp_day_lord")} value={T(rps.day_lord)} />
+        <Stat label={t("kp_rp_moon")} value={fmtTriplet(rps.moon)} />
+        <Stat label={t("kp_rp_asc")} value={fmtTriplet(rps.ascendant)} />
+        <Stat label={t("kp_rp_calc_at")} value={calcAt} />
+      </StatRow>
+      <View style={[s.chipsInline, { marginBottom: spacing.md }]}>
+        <Text variant="small">{t("kp_rp_combined")}</Text>
         {(rps.ruling_planets ?? []).map((rp: Json) => (
           <Chip
             key={rp.planet}
@@ -224,81 +257,129 @@ function RulingPlanetsCard({ rps }: { rps: Json }) {
             label={`${T(rp.planet)} ×${rp.weight}${rp.retrograde ? " (R)" : ""}`}
           />
         ))}
-      </Chips>
-    </Block>
+      </View>
+    </View>
   );
 }
 
 function KpSignificatorsSection({ r }: { r: Json }) {
   const { t, T } = useI18n();
+  const s = useStyles();
   const fmtPlanets = (ps?: string[]) => (ps?.length ? ps.map(T).join(", ") : "—");
   return (
     <View testID="kp-section-significators">
       <RulingPlanetsCard rps={r.ruling_planets} />
 
-      <H3>{t("kp_house_significators")}</H3>
-      <DataTable
-        scroll
-        rows={r.house_significators ?? []}
-        rowKey={(h: Json) => String(h.house)}
-        columns={[
-          { key: "h", label: t("house"), width: 56, render: (h: Json) => <Text weight="semibold">{h.house}</Text> },
-          { key: "s", label: t("sign"), width: 108, render: (h: Json) => `${T(h.sign)} (${T(h.owner)})` },
-          { key: "a", label: "A", width: 100, render: (h: Json) => fmtPlanets(h.level_a) },
-          { key: "b", label: "B", width: 100, render: (h: Json) => fmtPlanets(h.level_b) },
-          { key: "c", label: "C", width: 100, render: (h: Json) => fmtPlanets(h.level_c) },
-          { key: "d", label: "D", width: 84, render: (h: Json) => fmtPlanets(h.level_d) },
-          { key: "all", label: t("all"), width: 140, render: (h: Json) => fmtPlanets(h.significators) },
-        ]}
-      />
+      <H3>{t("kp_house_sig_grades")}</H3>
+      <View testID="kp-house-significators-table">
+        <DataTable
+          scroll
+          rows={r.house_significators ?? []}
+          rowKey={(h: Json) => String(h.house)}
+          columns={[
+            { key: "h", label: t("house"), width: 120, render: (h: Json) => <Text weight="semibold">{`${h.house} (${T(h.sign)})`}</Text> },
+            { key: "a", label: t("kp_sig_a"), width: 165, render: (h: Json) => fmtPlanets(h.level_a) },
+            { key: "b", label: t("kp_sig_b"), width: 140, render: (h: Json) => fmtPlanets(h.level_b) },
+            { key: "c", label: t("kp_sig_c"), width: 150, render: (h: Json) => fmtPlanets(h.level_c) },
+            { key: "d", label: t("kp_sig_d"), width: 130, render: (h: Json) => fmtPlanets(h.level_d) },
+            { key: "all", label: t("kp_sig_combined"), width: 220, render: (h: Json) => <Text weight="semibold">{fmtPlanets(h.significators)}</Text> },
+          ]}
+        />
+      </View>
 
-      <H3>{t("kp_planet_significators")}</H3>
-      <DataTable
-        scroll
-        rows={r.planet_significators ?? []}
-        rowKey={(x: Json) => x.planet}
-        columns={[
-          {
-            key: "p",
-            label: t("graha"),
-            width: 145,
-            render: (x: Json) => (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <Text weight="semibold">{T(x.planet)}</Text>
-                {x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
-              </View>
-            ),
-          },
-          { key: "nl", label: "Star Lord", width: 96, render: (x: Json) => T(x.star_lord) },
-          { key: "slh", label: "Star Lord Houses", width: 128, render: (x: Json) => fmtHouses(x.star_lord_houses) },
-          { key: "own", label: "Own + Occupied", width: 128, render: (x: Json) => fmtHouses(x.own_occupied ?? x.own_plus_occupied ?? x.owned_houses) },
-          { key: "sig", label: "Signified Houses (A–D)", width: 155, render: (x: Json) => <Text weight="semibold">{fmtHouses(x.signified_houses)}</Text> },
-        ]}
-      />
+      <H3>{t("kp_planet_sig_agents")}</H3>
+      <View testID="kp-planet-significators-table">
+        <DataTable
+          scroll
+          rows={r.planet_significators ?? []}
+          rowKey={(x: Json) => x.planet}
+          columns={[
+            {
+              key: "p",
+              label: t("graha"),
+              width: 155,
+              render: (x: Json) => (
+                <View style={s.chipsInline}>
+                  <Text weight="semibold">{T(x.planet)}</Text>
+                  {x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
+                </View>
+              ),
+            },
+            { key: "nl", label: t("kp_star_lord"), width: 96, render: (x: Json) => T(x.star_lord) },
+            { key: "slh", label: "Star Lord Houses", width: 132, render: (x: Json) => fmtHouses(x.star_lord_houses) },
+            { key: "own", label: "Own + Occupied", width: 132, render: (x: Json) => fmtHouses(x.own_occupied ?? x.own_plus_occupied ?? x.own_houses ?? x.owned_houses) },
+            { key: "sig", label: "Signified Houses (A–D)", width: 165, render: (x: Json) => <Text weight="semibold">{fmtHouses(x.signified_houses)}</Text> },
+          ]}
+        />
+      </View>
+
+      {r.node_agents ? (
+        <View testID="kp-node-agents-cards">
+          <StatRow>
+            {Object.entries<any>(r.node_agents).map(([node, ag]) => (
+              <Stat
+                key={node}
+                label={`${T(node)} Agents`}
+                value={fmtHouses(ag.represented_houses)}
+              >
+                <Text variant="small">
+                  {`RL: ${T(ag.sign_lord)} · NL: ${T(ag.star_lord)} · Conjunct: ${fmtPlanets(ag.conjunct)} · Aspected: ${fmtPlanets(ag.aspected_by)}`}
+                </Text>
+              </Stat>
+            ))}
+          </StatRow>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 function KpFourStepSection({ r }: { r: Json }) {
   const { t, T } = useI18n();
-  const fmtStep = (step: Json) => (step ? `${T(step.lord)}: ${fmtHouses(step.houses)}` : "—");
+  const s = useStyles();
+  const renderStep = (step: Json, boldHouses?: boolean) => {
+    if (!step?.lord) return "—";
+    return (
+      <Text>
+        {`${T(step.lord)}: `}
+        <Text weight={boldHouses ? "semibold" : "regular"}>{fmtHouses(step.houses)}</Text>
+      </Text>
+    );
+  };
+
   return (
     <View testID="kp-section-four_step">
       <H3>{t("kp_four_step")}</H3>
-      {(r.four_step ?? []).map((f: Json) => (
-        <Block
-          key={f.planet}
-          tone={f.untenanted ? "mixed" : "accent"}
-          title={T(f.planet)}
-          right={f.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : undefined}
-        >
-          <LabelLine label="Step 1">{fmtStep(f.step_1)}</LabelLine>
-          <LabelLine label="Step 2">{fmtStep(f.step_2)}</LabelLine>
-          <LabelLine label="Step 3">{fmtStep(f.step_3)}</LabelLine>
-          <LabelLine label="Step 4">{fmtStep(f.step_4)}</LabelLine>
-          <Note>{t("all")}: {fmtHouses(f.all_houses)}</Note>
-        </Block>
-      ))}
+      <View testID="kp-four-step-table">
+        <DataTable
+          scroll
+          rows={r.four_step ?? []}
+          rowKey={(f: Json) => f.planet}
+          columns={[
+            {
+              key: "p",
+              label: t("graha"),
+              width: 155,
+              render: (f: Json) => (
+                <View style={s.chipsInline}>
+                  <Text weight="semibold">{T(f.planet)}</Text>
+                  {f.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
+                </View>
+              ),
+            },
+            { key: "s1", label: t("kp_step_1"), width: 155, render: (f: Json) => renderStep(f.step_1, true) },
+            { key: "s2", label: t("kp_step_2"), width: 165, render: (f: Json) => renderStep(f.step_2, true) },
+            { key: "s3", label: t("kp_step_3"), width: 165, render: (f: Json) => renderStep(f.step_3, false) },
+            { key: "s4", label: t("kp_step_4"), width: 165, render: (f: Json) => renderStep(f.step_4, false) },
+            {
+              key: "all",
+              label: t("kp_step_all"),
+              width: 165,
+              render: (f: Json) => <Text weight="semibold">{fmtHouses(f.all_houses)}</Text>,
+            },
+          ]}
+        />
+      </View>
     </View>
   );
 }
@@ -306,53 +387,95 @@ function KpFourStepSection({ r }: { r: Json }) {
 function KpInterlinksSection({ r }: { r: Json }) {
   const { t, T } = useI18n();
   const [mode, setMode] = useState<"both" | "sub" | "subsub">("both");
+  const renderHouse = (house: number) => (
+    <Text weight="semibold">{`${ROMAN_HOUSES[(Number(house) || 1) - 1] ?? house} (${house})`}</Text>
+  );
+  const renderPromise = (verdict?: string) =>
+    verdict ? <Chip tone={interlinkTone(verdict)} label={verdict} /> : "—";
+
   return (
     <View testID="kp-section-interlinks">
+      <H3>{t("kp_cuspal_interlinks")}</H3>
       <SegmentedControl
         testID="kp-interlink-mode"
         value={mode}
         onChange={setMode}
+        scroll
         segments={[
-          { value: "both", label: t("chart_all") || "Both" },
-          { value: "sub", label: t("kp_sub_lord") || "SUB" },
-          { value: "subsub", label: t("kp_sub_sub_lord") || "SUB-SUB" },
+          { value: "both", label: t("kp_nadi_both") },
+          { value: "sub", label: "SUB" },
+          { value: "subsub", label: "SUB - SUB" },
         ]}
       />
       {(mode === "both" || mode === "sub") && (
-        <>
+        <View testID="kp-interlink-sub-table">
           <H3>{t("kp_interlink_sub")}</H3>
-          {(r.cuspal_interlink_sub ?? []).map((x: Json) => (
-            <Block
-              key={`sub-${x.house}`}
-              tone={interlinkTone(x.verdict)}
-              title={`${t("house")} ${x.house} · ${T(x.sign)}`}
-              right={x.verdict ? <Chip tone={interlinkTone(x.verdict)} label={humanize(x.verdict)} /> : undefined}
-            >
-              <LabelLine label={t("kp_sub_lord")}>{`${T(x.sub_lord)} → ${T(x.sub_star_lord)} (${fmtHouses(x.involvement)})`}</LabelLine>
-              <LabelLine label={t("kp_sub_sub_lord")}>{`${T(x.sub_sub_lord)} (${fmtHouses(x.commitment)})`}</LabelLine>
-              <Note>{t("all")}: {fmtHouses(x.combined)}</Note>
-            </Block>
-          ))}
-        </>
+          <DataTable
+            scroll
+            rows={r.cuspal_interlink_sub ?? []}
+            rowKey={(x: Json) => `sub-${x.house}`}
+            columns={[
+              { key: "h", label: t("house"), width: 82, render: (x: Json) => renderHouse(x.house) },
+              {
+                key: "rnc",
+                label: t("kp_interlink_rl_nl_csl"),
+                width: 195,
+                render: (x: Json) => (
+                  <Text>
+                    {`${T(x.sign_lord)} / ${T(x.star_lord)} / `}
+                    <Text weight="semibold">{T(x.sub_lord)}</Text>
+                  </Text>
+                ),
+              },
+              {
+                key: "inv",
+                label: t("kp_interlink_involvement"),
+                width: 195,
+                render: (x: Json) => `${T(x.sub_star_lord)} → ${fmtHouses(x.involvement)}`,
+              },
+              { key: "sl", label: t("kp_interlink_sl_csl"), width: 96, render: (x: Json) => T(x.sub_sub_lord) },
+              { key: "com", label: t("kp_interlink_commitment"), width: 145, render: (x: Json) => fmtHouses(x.commitment) },
+              {
+                key: "comb",
+                label: t("kp_interlink_combined"),
+                width: 175,
+                render: (x: Json) => <Text weight="semibold">{fmtHouses(x.combined)}</Text>,
+              },
+              { key: "pr", label: t("kp_interlink_promise"), width: 118, render: (x: Json) => renderPromise(x.verdict) },
+            ]}
+          />
+        </View>
       )}
 
       {(mode === "both" || mode === "subsub") && (
-        <>
+        <View testID="kp-interlink-subsub-table">
           <H3>{t("kp_interlink_sub_sub")}</H3>
-          {(r.cuspal_interlink_sub_sub ?? []).map((x: Json) => (
-            <Block
-              key={`subsub-${x.house}`}
-              tone={interlinkTone(x.verdict)}
-              title={`${t("house")} ${x.house}`}
-              right={x.verdict ? <Chip tone={interlinkTone(x.verdict)} label={humanize(x.verdict)} /> : undefined}
-            >
-              <LabelLine label={t("kp_sub_lord")}>{`${T(x.sub_lord)} (${fmtHouses(x.sub_houses)})`}</LabelLine>
-              <LabelLine label={t("kp_sub_sub_lord")}>{`${T(x.sub_sub_lord)} (${fmtHouses(x.sub_sub_houses)})`}</LabelLine>
-              <LabelLine label={`${t("kp_sub_sub_lord")} ${t("kp_star_lord")}`}>{`${T(x.cssl_star_lord)} (${fmtHouses(x.cssl_star_houses)})`}</LabelLine>
-              <Note>{t("all")}: {fmtHouses(x.final_houses)}</Note>
-            </Block>
-          ))}
-        </>
+          <DataTable
+            scroll
+            rows={r.cuspal_interlink_sub_sub ?? []}
+            rowKey={(x: Json) => `subsub-${x.house}`}
+            columns={[
+              { key: "h", label: t("house"), width: 82, render: (x: Json) => renderHouse(x.house) },
+              {
+                key: "cc",
+                label: t("kp_interlink_csl_cssl"),
+                width: 155,
+                render: (x: Json) => <Text weight="semibold">{`${T(x.sub_lord)} → ${T(x.sub_sub_lord)}`}</Text>,
+              },
+              { key: "nl", label: t("kp_interlink_nl_cssl"), width: 96, render: (x: Json) => T(x.cssl_star_lord) },
+              { key: "ch", label: t("kp_interlink_csl_houses"), width: 125, render: (x: Json) => fmtHouses(x.sub_houses) },
+              { key: "csh", label: t("kp_interlink_cssl_houses"), width: 125, render: (x: Json) => fmtHouses(x.sub_sub_houses) },
+              { key: "nlh", label: t("kp_interlink_nl_cssl_houses"), width: 135, render: (x: Json) => fmtHouses(x.cssl_star_houses) },
+              {
+                key: "fin",
+                label: t("kp_interlink_final"),
+                width: 175,
+                render: (x: Json) => <Text weight="semibold">{fmtHouses(x.final_houses)}</Text>,
+              },
+              { key: "pr", label: t("kp_interlink_promise"), width: 118, render: (x: Json) => renderPromise(x.verdict) },
+            ]}
+          />
+        </View>
       )}
     </View>
   );
@@ -360,62 +483,98 @@ function KpInterlinksSection({ r }: { r: Json }) {
 
 function KpNadiSection({ r }: { r: Json }) {
   const { t, T } = useI18n();
+  const s = useStyles();
   const [viewMode, setViewMode] = useState<"both" | "view1" | "view2">("both");
   const nadi = r.nadi ?? {};
   const fmtPlanets = (ps?: string[]) => (ps?.length ? ps.map(T).join(", ") : "—");
+  const renderLine = (line: Json, boldHouses?: boolean) => {
+    if (!line?.lord) return "—";
+    return (
+      <Text>
+        {`${T(line.lord)}: `}
+        <Text weight={boldHouses ? "semibold" : "regular"}>{fmtHouses(line.houses)}</Text>
+      </Text>
+    );
+  };
+
   return (
     <View testID="kp-section-nadi">
+      <H3>{t("kp_nadi_title")}</H3>
       <SegmentedControl
         testID="kp-nadi-mode"
         value={viewMode}
         onChange={setViewMode}
+        scroll
         segments={[
-          { value: "both", label: t("chart_all") || "Both" },
-          { value: "view1", label: "View 1" },
-          { value: "view2", label: "View 2" },
+          { value: "view1", label: t("kp_nadi_view1") },
+          { value: "view2", label: t("kp_nadi_view2") },
+          { value: "both", label: t("kp_nadi_both") },
         ]}
       />
       {(viewMode === "both" || viewMode === "view1") && (
-        <>
+        <View testID="kp-nadi-view1-table">
           <H3>{t("kp_nadi_view1")}</H3>
-          {(nadi.view1 ?? []).map((x: Json) => (
-            <Block
-              key={x.planet}
-              tone={x.untenanted ? "mixed" : "neutral"}
-              title={`${T(x.planet)}${x.retrograde ? " (R)" : ""}`}
-              right={x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : undefined}
-            >
-              <LabelLine label="PL">{`${T(x.line_pl?.lord)} (${fmtHouses(x.line_pl?.houses)})`}</LabelLine>
-              <LabelLine label="NL">{`${T(x.line_nl?.lord)} (${fmtHouses(x.line_nl?.houses)})`}</LabelLine>
-              <LabelLine label="SL">{`${T(x.line_sl?.lord)} (${fmtHouses(x.line_sl?.houses)})`}</LabelLine>
-              <Note>Strong: {fmtHouses(x.strong_houses)} · Supporting: {fmtHouses(x.supporting_houses)}</Note>
-            </Block>
-          ))}
-        </>
+          <DataTable
+            scroll
+            rows={nadi.view1 ?? []}
+            rowKey={(x: Json) => x.planet}
+            columns={[
+              {
+                key: "p",
+                label: t("graha"),
+                width: 165,
+                render: (x: Json) => (
+                  <View style={s.chipsInline}>
+                    <Text weight="semibold">{T(x.planet)}</Text>
+                    {x.retrograde ? <Chip tone="neutral" label="R" /> : null}
+                    {x.untenanted ? <Chip tone="mixed" label={t("kp_untenanted")} /> : null}
+                  </View>
+                ),
+              },
+              { key: "pl", label: t("kp_nadi_line1"), width: 145, render: (x: Json) => renderLine(x.line_pl, true) },
+              { key: "nl", label: t("kp_nadi_line2"), width: 165, render: (x: Json) => renderLine(x.line_nl, true) },
+              { key: "sl", label: t("kp_nadi_line3"), width: 165, render: (x: Json) => renderLine(x.line_sl, false) },
+              { key: "st", label: t("kp_nadi_strong_pl_nl"), width: 135, render: (x: Json) => fmtHouses(x.strong_houses) },
+              {
+                key: "comb",
+                label: t("kp_nadi_combined"),
+                width: 165,
+                render: (x: Json) => (
+                  <Text weight="semibold">{fmtHouses(x.combined ?? x.strong_houses)}</Text>
+                ),
+              },
+            ]}
+          />
+        </View>
       )}
 
       {(viewMode === "both" || viewMode === "view2") && (
-        <>
+        <View testID="kp-nadi-view2-table">
           <H3>{t("kp_nadi_view2")}</H3>
           <DataTable
             scroll
             rows={nadi.view2_houses ?? []}
             rowKey={(x: Json) => String(x.house)}
             columns={[
-              { key: "h", label: t("house"), width: 56, render: (x: Json) => <Text weight="semibold">{x.house}</Text> },
-              { key: "sl", label: t("kp_sub_lord"), width: 84, render: (x: Json) => T(x.cusp_sub_lord) },
-              { key: "st", label: "Strong", width: 150, render: (x: Json) => fmtPlanets(x.strong_planets) },
-              { key: "sb", label: "Sub", width: 150, render: (x: Json) => fmtPlanets(x.sub_level_planets) },
-              { key: "all", label: t("all"), width: 180, render: (x: Json) => fmtPlanets(x.all_planets) },
+              {
+                key: "h",
+                label: t("house"),
+                width: 82,
+                render: (x: Json) => (
+                  <Text weight="semibold">{`${ROMAN_HOUSES[(Number(x.house) || 1) - 1] ?? x.house} (${x.house})`}</Text>
+                ),
+              },
+              { key: "sl", label: t("kp_sub_lord"), width: 92, render: (x: Json) => <Text weight="semibold">{T(x.cusp_sub_lord)}</Text> },
+              { key: "st", label: t("kp_nadi_strong_hit"), width: 220, render: (x: Json) => <Text weight="semibold">{fmtPlanets(x.strong_planets)}</Text> },
+              { key: "sb", label: t("kp_nadi_sub_level"), width: 160, render: (x: Json) => fmtPlanets(x.sub_level_planets) },
+              { key: "all", label: t("kp_nadi_all_planets"), width: 260, render: (x: Json) => fmtPlanets(x.all_planets) },
             ]}
           />
-        </>
+        </View>
       )}
     </View>
   );
 }
-
-const ROMAN_HOUSES = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
 
 export const KpAspectsSection = memo(function KpAspectsSection({ r, testID = "kp-section-aspects" }: { r: Json; testID?: string }) {
   const { t, T } = useI18n();
@@ -462,17 +621,37 @@ function KpTodaySnapshot({ data, natalKp }: { data: Json; natalKp?: Json }) {
   const { t, T, abbr, lang } = useI18n();
   const s = useStyles();
   const chartStyle = usePreferences((st) => st.chartStyle);
+  const setChartStyle = usePreferences((st) => st.setChartStyle);
   const [chartMode, setChartMode] = useState<"today_cusp" | "natal_transit" | "today_rashi">("today_cusp");
   const dasha = data?.dasha ?? {};
   const summary = data?.summary ?? {};
-  const moon = summary.moon_transit;
   const rp = data?.ruling_planets ?? {};
   const fmtPlanets = (ps?: string[]) => (ps?.length ? ps.map(T).join(", ") : "—");
   const mark = lang === "en" ? "ᴿ" : "(व)";
   const signShort = (name: string) => (lang === "en" ? name.slice(0, 3) : T(name));
 
-  const todayAscIdx = Math.max(0, ((Number(rp.ascendant?.sign_index ?? 1) - 1) + 12) % 12);
-  const natalAscIdx = Math.max(0, ((Number(natalKp?.ascendant?.sign_index ?? rp.ascendant?.sign_index ?? 1) - 1) + 12) % 12);
+  const natalAsc = natalKp?.ascendant ?? {};
+  const rpAsc = rp.ascendant ?? {};
+  const natalAscIdx = Math.max(0, ((Number(natalAsc.sign_index ?? rpAsc.sign_index ?? 1) - 1) + 12) % 12);
+  const todayAscIdx = Math.max(0, ((Number(rpAsc.sign_index ?? 1) - 1) + 12) % 12);
+
+  const formatAscSub = (ascObj: Json) => {
+    if (!ascObj?.sign) return "";
+    const lords = [ascObj.sign_lord ?? ascObj.rashi_lord, ascObj.star_lord, ascObj.sub_lord]
+      .filter(Boolean)
+      .map((x: string) => T(x))
+      .join(" / ");
+    return `${T(ascObj.sign)} ${ascObj.degree_in_sign ?? ""}${lords ? ` (${lords})` : ""}`.trim();
+  };
+
+  const natalCuspBySign = useMemo(() => {
+    const bySign: string[][] = Array.from({ length: 12 }, () => []);
+    for (const p of (natalKp?.planets ?? []) as Json[]) {
+      const idx = (natalAscIdx + Number(p.house ?? 1) - 1 + 12) % 12;
+      bySign[idx].push(`${abbr(p.planet)}${p.retrograde ? mark : ""}`);
+    }
+    return bySign;
+  }, [natalKp?.planets, natalAscIdx, abbr, mark]);
 
   const comparisonChart = useMemo(() => {
     const transits = (data?.transits ?? []) as Json[];
@@ -488,98 +667,154 @@ function KpTodaySnapshot({ data, natalKp }: { data: Json; natalKp?: Json }) {
       return { lagna: todayAscIdx, bySign, centre: chartMode === "today_cusp" ? "KP" : "D1" };
     }
     const bySign: string[][] = Array.from({ length: 12 }, () => []);
-    for (const p of (natalKp?.planets ?? []) as Json[]) {
-      const idx = (natalAscIdx + Number(p.house ?? 1) - 1 + 12) % 12;
-      bySign[idx].push(abbr(p.planet));
-    }
     for (const tr of transits) {
       const idx = (natalAscIdx + Number(tr.natal_house ?? 1) - 1 + 12) % 12;
-      bySign[idx].push(`•${abbr(tr.planet)}`);
+      bySign[idx].push(`${abbr(tr.planet)}${tr.retrograde ? mark : ""}`);
     }
-    return { lagna: natalAscIdx, bySign, centre: "N+T" };
-  }, [data?.transits, chartMode, todayAscIdx, natalAscIdx, natalKp?.planets, abbr, mark]);
+    return { lagna: natalAscIdx, bySign, centre: "KP" };
+  }, [data?.transits, chartMode, todayAscIdx, natalAscIdx, abbr, mark]);
+
+  const runningLevels = [...(dasha.current ?? [])];
+  if (dasha.sookshma && runningLevels[runningLevels.length - 1] !== dasha.sookshma) {
+    runningLevels.push(dasha.sookshma);
+  }
+
+  const atText = String(data?.at ?? "").replace("T", " ").slice(0, 16);
+  const rightChartTitle = chartMode === "today_cusp"
+    ? `${t("kp_todays_chart_title")}${atText ? ` (${atText})` : ""}`
+    : chartMode === "natal_transit"
+      ? `${t("kp_transits_on_natal_cusps")}${atText ? ` (${atText})` : ""}`
+      : `${t("kp_todays_rashi")}${atText ? ` (${atText})` : ""}`;
+  const rightChartSub = chartMode === "natal_transit" ? formatAscSub(natalAsc) : formatAscSub(rpAsc);
+
+  const renderLordCell = (lord?: string, inRp?: boolean, bold?: boolean) => (
+    <View style={s.chipsInline}>
+      <Text weight={bold ? "semibold" : "regular"}>{lord ? T(lord) : "—"}</Text>
+      {inRp ? <Chip tone="good" label="RP" /> : null}
+    </View>
+  );
 
   return (
     <>
+      <StatRow>
+        <Stat label={t("kp_running_now")} value={runningLevels.length > 0 ? runningLevels.map(T).join(" / ") : "—"} />
+        <Stat label={t("kp_active_dasha_houses")} value={fmtHouses(dasha.active_houses)} />
+        <Stat label={t("kp_dasha_plus_rp_sync")} value={fmtPlanets(summary.dasha_rp_matches)} />
+        <Stat label={t("kp_key_focus_houses")} value={fmtHouses(summary.focus_houses)} />
+      </StatRow>
+
+      <SegmentedControl
+        testID="kp-today-chart-style"
+        value={chartStyle}
+        onChange={setChartStyle}
+        segments={[
+          { value: "north", label: t("north") },
+          { value: "south", label: t("south") },
+          { value: "east", label: t("east") },
+        ]}
+      />
+
       {comparisonChart && (
-        <Card title={t("kp_today")}>
+        <>
           <SegmentedControl
             testID="kp-today-chart-mode"
             value={chartMode}
             onChange={setChartMode}
             scroll
             segments={[
-              { value: "today_cusp", label: lang === "hi" ? "आज का KP चक्र" : "Today KP Cusp" },
-              { value: "natal_transit", label: lang === "hi" ? "जन्म + गोचर" : "Natal + Transit" },
-              { value: "today_rashi", label: lang === "hi" ? "आज की राशि" : "Today Rashi" },
+              { value: "today_cusp", label: t("kp_todays_kp_cusp") },
+              { value: "natal_transit", label: t("kp_transits_on_natal_cusps") },
+              { value: "today_rashi", label: t("kp_todays_rashi") },
             ]}
           />
-          <View style={s.chartGap} />
-          <KundliChart
-            testID="kp-today-chart"
-            variant={chartStyle}
-            lagna={comparisonChart.lagna}
-            ascLabel={t("asc")}
-            centreLabel={comparisonChart.centre}
-            signLabel={signShort}
-            bySign={comparisonChart.bySign}
-          />
-        </Card>
+
+          {(natalKp?.planets?.length > 0) && (
+            <Card title={t("kp_cusp_chart_title")}>
+              {formatAscSub(natalAsc) ? <Text variant="small" style={s.chartSub}>{formatAscSub(natalAsc)}</Text> : null}
+              <KundliChart
+                testID="kp-natal-cusp-chart"
+                variant={chartStyle}
+                lagna={natalAscIdx}
+                ascLabel={t("asc")}
+                centreLabel="KP"
+                signLabel={signShort}
+                bySign={natalCuspBySign}
+              />
+            </Card>
+          )}
+
+          <Card title={rightChartTitle}>
+            {rightChartSub ? <Text variant="small" style={s.chartSub}>{rightChartSub}</Text> : null}
+            <KundliChart
+              testID="kp-today-chart"
+              variant={chartStyle}
+              lagna={comparisonChart.lagna}
+              ascLabel={t("asc")}
+              centreLabel={comparisonChart.centre}
+              signLabel={signShort}
+              bySign={comparisonChart.bySign}
+            />
+          </Card>
+        </>
       )}
-      {dasha.current ? (
-        <Block tone="accent" title={t("running_now")} right={<Text variant="small">{data.at ?? ""}</Text>}>
-          <Text weight="semibold">
-            {dasha.current.map(T).join(" / ")}{dasha.sookshma ? ` / ${T(dasha.sookshma)}` : ""}
-          </Text>
-          {(dasha.lords_detail ?? []).map((l: Json) => (
-            <LabelLine key={l.level} label={l.level}>{`${T(l.planet)} → ${fmtHouses(l.houses)}`}</LabelLine>
-          ))}
-          <Note>{t("kp_focus_houses")}: {fmtHouses(dasha.active_houses)}</Note>
-        </Block>
-      ) : null}
 
-      <StatRow>
-        <Stat label={t("kp_dasha_rp_sync")} value={fmtPlanets(summary.dasha_rp_matches)} />
-        <Stat label={t("kp_focus_houses")} value={fmtHouses(summary.focus_houses)} />
-        {moon ? (
-          <Stat
-            label={t("transit_moon")}
-            value={`${T(moon.sign)} · H${moon.natal_house}`}
-          >
-            <Text variant="small">{`${T(moon.nakshatra)} (${T(moon.star_lord)} / ${T(moon.sub_lord)})`}</Text>
-          </Stat>
-        ) : null}
-      </StatRow>
+      {(dasha.lords_detail ?? []).length > 0 && (
+        <View testID="kp-today-dasha-breakdown">
+          <H3>{t("kp_dasha_breakdown")}</H3>
+          <StatRow>
+            {(dasha.lords_detail as Json[]).map((l) => (
+              <Stat key={l.level} label={l.level} value={T(l.planet)}>
+                <Text variant="small">{t("house")}: {fmtHouses(l.houses)}</Text>
+              </Stat>
+            ))}
+          </StatRow>
+        </View>
+      )}
 
-      <RulingPlanetsCard rps={data?.ruling_planets} />
-
-      <H3>{t("transits_today")}</H3>
-      <DataTable
-        scroll
-        rows={data?.transits ?? []}
-        rowKey={(x: Json) => x.planet}
-        columns={[
-          { key: "p", label: t("graha"), width: 96, render: (x: Json) => <Text weight="semibold">{T(x.planet)}{x.retrograde ? " (R)" : ""}</Text> },
-          { key: "h", label: t("house"), width: 56, render: (x: Json) => String(x.natal_house) },
-          { key: "s", label: t("sign"), width: 120, render: (x: Json) => `${T(x.sign)} ${x.degree_in_sign}` },
-          { key: "n", label: t("nakshatra"), width: 120, render: (x: Json) => `${T(x.nakshatra)} (${x.pada})` },
-          { key: "nl", label: t("kp_star_lord"), width: 84, render: (x: Json) => T(x.star_lord) },
-          { key: "sl", label: t("kp_sub_lord"), width: 84, render: (x: Json) => T(x.sub_lord) },
-          { key: "ssl", label: t("kp_sub_sub_lord") || "Sub-Sub Lord", width: 92, render: (x: Json) => T(x.sub_sub_lord) },
-          {
-            key: "sync",
-            label: "RP / Dasha",
-            width: 170,
-            render: (x: Json) => (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                {x.nl_in_rp ? <Chip tone="accent" label="NL∈RP" /> : null}
-                {x.sl_in_rp ? <Chip tone="good" label="SL∈RP" /> : null}
-                {x.dasha_sync ? <Chip tone="mixed" label="Dasha" /> : null}
-              </View>
-            ),
-          },
-        ]}
-      />
+      <H3>{t("kp_transits_table_title")}</H3>
+      <View testID="kp-today-transits-table">
+        <DataTable
+          scroll
+          rows={data?.transits ?? []}
+          rowKey={(x: Json) => x.planet}
+          columns={[
+            {
+              key: "p",
+              label: t("graha"),
+              width: 112,
+              render: (x: Json) => (
+                <View style={s.chipsInline}>
+                  <Text weight="semibold">{T(x.planet)}</Text>
+                  {x.retrograde ? <Chip tone="neutral" label="R" /> : null}
+                </View>
+              ),
+            },
+            {
+              key: "nh",
+              label: t("kp_natal_house"),
+              width: 155,
+              render: (x: Json) => <Text weight="semibold">{String(x.natal_house)}</Text>,
+            },
+            {
+              key: "th",
+              label: t("kp_today_house"),
+              width: 96,
+              render: (x: Json) => <Text weight="semibold">{String(x.today_house ?? x.house ?? "—")}</Text>,
+            },
+            { key: "s", label: "Sign & Degree", width: 145, render: (x: Json) => `${T(x.sign)} ${x.degree_in_sign}` },
+            { key: "n", label: t("nakshatra"), width: 145, render: (x: Json) => `${T(x.nakshatra)} (${x.pada})` },
+            { key: "nl", label: t("kp_star_lord"), width: 120, render: (x: Json) => renderLordCell(x.star_lord, Boolean(x.nl_in_rp)) },
+            { key: "sl", label: t("kp_sub_lord"), width: 120, render: (x: Json) => renderLordCell(x.sub_lord, Boolean(x.sl_in_rp), true) },
+            { key: "ssl", label: t("kp_sub_sub_lord"), width: 112, render: (x: Json) => renderLordCell(x.sub_sub_lord, Boolean(x.ssl_in_rp)) },
+            {
+              key: "sync",
+              label: "RP / Dasha Sync",
+              width: 125,
+              render: (x: Json) => (x.dasha_sync ? <Chip tone="accent" label="Active" /> : "—"),
+            },
+          ]}
+        />
+      </View>
     </>
   );
 }
@@ -587,51 +822,77 @@ function KpTodaySnapshot({ data, natalKp }: { data: Json; natalKp?: Json }) {
 function KpTodaySection({ kundli, defaultToday, natalKp, active }: { kundli: Kundli; defaultToday: Json; natalKp?: Json; active: boolean }) {
   const { t, lang } = useI18n();
   const s = useStyles();
-  const baseDay = todayIn(kundli.tz);
-  const [day, setDay] = useState(baseDay);
-  const [timeText, setTimeText] = useState("");
-  const validDay = isValidDate(day);
-  const validTime = !timeText || /^\d{2}:\d{2}$/.test(timeText);
-  const useRemote = (day !== baseDay || !!timeText) && validDay && validTime;
-  const customAt = timeText && validTime ? `${day}T${timeText}:00` : undefined;
-  const remote = useKpToday<Json>(kundli, lang, day, active && useRemote, customAt);
+  const initNow = nowIn(kundli.tz);
+  const initDay = initNow.slice(0, 10);
+  const initTime12 = to12h(initNow.slice(11, 19));
+
+  const [draftDay, setDraftDay] = useState(initDay);
+  const [draftTime, setDraftTime] = useState(initTime12.time);
+  const [draftMeridiem, setDraftMeridiem] = useState<Meridiem>(initTime12.meridiem);
+  const [appliedDay, setAppliedDay] = useState(initDay);
+  const [appliedTime24, setAppliedTime24] = useState<string | undefined>(undefined);
+
+  const validDay = isValidDate(draftDay);
+  const parsedTime24 = to24h(draftTime, draftMeridiem);
+  const validTime = parsedTime24 !== null;
+  const useRemote = appliedTime24 !== undefined || appliedDay !== initDay;
+  const customAt = appliedTime24 ? `${appliedDay}T${appliedTime24.slice(0, 5)}:00` : undefined;
+  const remote = useKpToday<Json>(kundli, lang, appliedDay, active && useRemote, customAt);
+
+  const onUpdate = () => {
+    if (!validDay || !parsedTime24) return;
+    setAppliedDay(draftDay);
+    setAppliedTime24(parsedTime24);
+  };
+
+  const onResetNow = () => {
+    const nowStr = nowIn(kundli.tz);
+    const d = nowStr.slice(0, 10);
+    const t12 = to12h(nowStr.slice(11, 19));
+    setDraftDay(d);
+    setDraftTime(t12.time);
+    setDraftMeridiem(t12.meridiem);
+    setAppliedDay(d);
+    setAppliedTime24(nowStr.slice(11, 19));
+  };
 
   return (
     <View testID="kp-section-today">
-      <View style={s.todayPickers}>
-        <View style={{ flex: 1 }}>
-          <DateField
-            testID="kp-today-date"
-            label={t("date")}
-            value={day}
-            onChange={setDay}
-            error={validDay ? null : t("err_date_format")}
-          />
-        </View>
-        <View style={{ width: 96 }}>
-          <TextField
-            testID="kp-today-time"
-            label={t("time") || "Time"}
-            value={timeText}
-            onChangeText={setTimeText}
-            placeholder="HH:MM"
-            maxLength={5}
-            error={validTime ? null : "HH:MM"}
-          />
-        </View>
-        <View style={s.nowBtn}>
-          <Button
-            testID="kp-today-now"
-            variant="secondary"
-            label={t("now") || "Now"}
-            onPress={() => {
-              const nowStr = nowIn(kundli.tz);
-              setDay(nowStr.slice(0, 10));
-              setTimeText(nowStr.slice(11, 16));
-            }}
-          />
-        </View>
+      <H3>{t("kp_today_title")}</H3>
+      <DateField
+        testID="kp-today-date"
+        label={t("date")}
+        value={draftDay}
+        onChange={setDraftDay}
+        error={validDay ? null : t("err_date_format")}
+      />
+      <TimeField12
+        testID="kp-today-time"
+        label={t("time") || "Time"}
+        time={draftTime}
+        meridiem={draftMeridiem}
+        onChange={(tm, mer) => {
+          setDraftTime(tm);
+          setDraftMeridiem(mer);
+        }}
+        error={validTime ? null : t("err_time_format") || "hh:mm"}
+      />
+      <View style={s.todayActions}>
+        <Button
+          testID="kp-today-update"
+          variant="secondary"
+          label={t("kp_update_today")}
+          disabled={!validDay || !validTime}
+          onPress={onUpdate}
+        />
+        <Button
+          testID="kp-today-now"
+          variant="ghost"
+          label={t("now") || "Now"}
+          onPress={onResetNow}
+        />
       </View>
+
       {useRemote ? (
         <QueryView query={remote} skeleton={<SkeletonCards count={3} lines={4} />}>
           {(d) => <KpTodaySnapshot data={d} natalKp={natalKp} />}
@@ -723,6 +984,6 @@ const useStyles = makeStyles(() => ({
   cellStack: { gap: 4 },
   chipsInline: { flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" },
   chartGap: { height: 10 },
-  todayPickers: { flexDirection: "row", alignItems: "flex-start", gap: spacing.xs },
-  nowBtn: { marginTop: 22 },
+  chartSub: { marginTop: -8, marginBottom: spacing.sm, opacity: 0.78 },
+  todayActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: spacing.sm, marginBottom: spacing.md },
 }));
