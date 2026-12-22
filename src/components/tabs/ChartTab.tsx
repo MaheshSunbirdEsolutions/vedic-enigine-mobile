@@ -79,6 +79,7 @@ export function ChartTab({
   const [avPlanet, setAvPlanet] = useState<BavPlanet>("Sun");
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
+  const [westernStyle, setWesternStyle] = useState<"wheel" | ChartStyle>("wheel");
   const needsDetails =
     !chartDetails &&
     !!kundli &&
@@ -352,23 +353,28 @@ export function ChartTab({
   ], [t, T, styles.b, styles.cellText]);
 
   const westernPlanetCols = useMemo<Column<WesternPoint>[]>(() => [
-    { key: "g", label: t("graha"), width: 96, render: (r) => <Text style={styles.b}>{T(r.name)}</Text> },
+    { key: "g", label: t("graha"), width: 112, render: (r) => <Text style={styles.b}>{T(r.name)}</Text> },
     { key: "s", label: t("sign"), width: 108, render: (r) => T(r.sign) },
-    { key: "deg", label: "Degree", width: 98, render: (r) => r.degreeInSign },
+    { key: "deg", label: t("degree"), width: 98, render: (r) => r.degreeInSign },
     { key: "h", label: t("house"), width: 64, render: (r) => String(r.house) },
     {
       key: "em",
-      label: "Element / Mode",
+      label: lang === "hi" ? "तत्व / गुण" : "Element / Mode",
       width: 150,
       render: (r) => `${t(`elem_${r.element}`)} · ${t(`mod_${r.modality}`)}`,
     },
     {
       key: "st",
-      label: "Status",
-      width: 108,
-      render: (r) => <Chip tone={r.retrograde ? "mixed" : "good"} label={r.retrograde ? "Retrograde" : "Direct"} />,
+      label: t("status"),
+      width: 114,
+      render: (r) => (
+        <Chip
+          tone={r.retrograde ? "mixed" : "good"}
+          label={r.retrograde ? (lang === "hi" ? "वक्री" : "Retrograde") : (lang === "hi" ? "मार्गी" : "Direct")}
+        />
+      ),
     },
-  ], [t, T, styles.b]);
+  ], [t, T, lang, styles.b]);
 
   type BhavAspectFlatRow = {
     key: string;
@@ -673,122 +679,318 @@ export function ChartTab({
         <SarvatobhadraView kundli={kundli} report={activeSbcReport} />
       )}
       {showWestern && (() => {
+        type ApiAngle = { sign?: string; sign_index?: number; degree?: string; degree_in_sign?: string; longitude?: number };
+        type ApiPlanet = {
+          longitude?: number;
+          sign?: string;
+          sign_index?: number;
+          degree_in_sign?: string;
+          degree?: string;
+          house?: number;
+          element?: string;
+          modality?: string;
+          retrograde?: boolean;
+          name?: string;
+          planet?: string;
+        };
+        type ApiCusp = {
+          house?: number;
+          sign?: string;
+          degree?: string;
+          degree_in_sign?: string;
+          longitude?: number;
+          lord?: string;
+          planets?: string[];
+        };
+        type ApiAspect = WesternWheelAspect & {
+          orb_dms?: string;
+          orbText?: string;
+          aspectKey?: string;
+          tone?: "good" | "bad" | "mixed" | "neutral" | "accent";
+        };
         const apiW = details?.western as {
-          cusps?: number[];
-          angles?: Record<string, { longitude?: number; sign?: string; degree_in_sign?: string }>;
-          aspects?: WesternWheelAspect[];
+          zodiac?: string;
+          house_system?: string;
+          ascendant?: ApiAngle;
+          mc?: ApiAngle;
+          dc?: ApiAngle;
+          ic?: ApiAngle;
+          angles?: Record<string, ApiAngle>;
+          planets?: ApiPlanet[] | Record<string, ApiPlanet>;
+          cusps?: (number | ApiCusp)[];
+          aspects?: ApiAspect[];
+          elements?: Record<"Fire" | "Earth" | "Air" | "Water", number>;
+          modalities?: Record<"Cardinal" | "Fixed" | "Mutable", number>;
           hemispheres?: Record<string, number>;
+          dominant_element?: string;
+          dominant_modality?: string;
         } | undefined;
-        const wheelAspects: WesternWheelAspect[] = apiW?.aspects?.length ? apiW.aspects : western.aspects;
+
+        if (!apiW && kundli && detailsQuery.isLoading) {
+          return (
+            <View testID="western-section">
+              <Section title={t("chart_western")}>
+                <SkeletonCards count={2} />
+              </Section>
+            </View>
+          );
+        }
+
+        const ascObj = apiW?.ascendant ?? apiW?.angles?.ASC;
+        const dcObj = apiW?.dc ?? apiW?.angles?.DC;
+        const mcObj = apiW?.mc ?? apiW?.angles?.MC;
+        const icObj = apiW?.ic ?? apiW?.angles?.IC;
+        const ascSign = ascObj?.sign ?? western.ascendant.sign;
+        const ascSignIdx = typeof ascObj?.sign_index === "number"
+          ? Math.max(0, (ascObj.sign_index - 1) % 12)
+          : Math.max(0, signIndex(ascSign));
+        const ascDeg = ascObj?.degree ?? ascObj?.degree_in_sign ?? western.ascendant.degreeInSign;
+        const ascLon = Number(ascObj?.longitude ?? western.ascendant.longitude);
+
+        const toPoint = (name: string, p: ApiPlanet): WesternPoint => {
+          const signName = String(p.sign ?? "Aries");
+          return {
+            name,
+            longitude: Number(p.longitude ?? 0),
+            sign: signName,
+            signIndex: typeof p.sign_index === "number"
+              ? Math.max(0, (p.sign_index - 1) % 12)
+              : Math.max(0, signIndex(signName)),
+            degreeInSign: String(p.degree_in_sign ?? p.degree ?? ""),
+            house: Number(p.house ?? 1),
+            retrograde: Boolean(p.retrograde),
+            element: (p.element ?? "Fire") as WesternPoint["element"],
+            modality: (p.modality ?? "Cardinal") as WesternPoint["modality"],
+          };
+        };
+
+        const wheelPlanets: WesternPoint[] = Array.isArray(apiW?.planets)
+          ? apiW.planets.map((p) => toPoint(String(p.planet ?? p.name ?? ""), p))
+          : apiW?.planets && typeof apiW.planets === "object" && Object.keys(apiW.planets).length > 0
+            ? Object.entries(apiW.planets).map(([name, p]) => toPoint(name, p))
+            : western.planets;
+
+        const wheelCusps = Array.isArray(apiW?.cusps) && apiW.cusps.length === 12
+          ? apiW.cusps.map((c) => (typeof c === "number" ? c : Number(c?.longitude ?? 0)))
+          : undefined;
+
+        const anglesForWheel: Record<string, { longitude?: number; sign?: string }> = {
+          ...(apiW?.angles ?? {}),
+          ...(ascObj ? { ASC: ascObj } : {}),
+          ...(dcObj ? { DC: dcObj } : {}),
+          ...(mcObj ? { MC: mcObj } : {}),
+          ...(icObj ? { IC: icObj } : {}),
+        };
+
+        const wheelAspects: ApiAspect[] = apiW?.aspects?.length ? apiW.aspects : western.aspects;
+
+        const elements = apiW?.elements ?? western.elements;
+        const modalities = apiW?.modalities ?? western.modalities;
+        const elSum = (["Fire", "Earth", "Air", "Water"] as const).reduce((acc, k) => acc + (elements[k] ?? 0), 0) || 1;
+        const modSum = (["Cardinal", "Fixed", "Mutable"] as const).reduce((acc, k) => acc + (modalities[k] ?? 0), 0) || 1;
+        const domEl = apiW?.dominant_element
+          ?? (["Fire", "Earth", "Air", "Water"] as const).reduce((a, b) => (elements[b] > elements[a] ? b : a), "Fire");
+        const domMod = apiW?.dominant_modality
+          ?? (["Cardinal", "Fixed", "Mutable"] as const).reduce((a, b) => (modalities[b] > modalities[a] ? b : a), "Cardinal");
+
+        const hemi = apiW?.hemispheres;
+        const eastCnt = hemi?.eastern ?? hemi?.east ?? wheelPlanets.filter((p) => [10, 11, 12, 1, 2, 3].includes(p.house)).length;
+        const westCnt = hemi?.western ?? hemi?.west ?? wheelPlanets.filter((p) => [4, 5, 6, 7, 8, 9].includes(p.house)).length;
+        const northCnt = hemi?.northern ?? hemi?.north ?? wheelPlanets.filter((p) => [1, 2, 3, 4, 5, 6].includes(p.house)).length;
+        const southCnt = hemi?.southern ?? hemi?.south ?? wheelPlanets.filter((p) => [7, 8, 9, 10, 11, 12].includes(p.house)).length;
+
+        const wBySign: string[][] = Array.from({ length: 12 }, () => []);
+        for (const p of wheelPlanets) {
+          wBySign[p.signIndex].push(`${abbr(p.name)}${p.retrograde ? mark : ""}`);
+        }
+
+        const cuspRows = Array.isArray(apiW?.cusps) && apiW.cusps.length > 0 && typeof apiW.cusps[0] === "object"
+          ? (apiW.cusps as ApiCusp[]).map((cs, idx) => ({
+              house: Number(cs.house ?? idx + 1),
+              sign: String(cs.sign ?? "Aries"),
+              degree: String(cs.degree ?? cs.degree_in_sign ?? ""),
+              lord: String(cs.lord ?? ""),
+              planets: Array.isArray(cs.planets) ? cs.planets : [],
+            }))
+          : chalit.rows.map((r) => ({
+              house: r.house,
+              sign: r.midSign,
+              degree: r.midDeg,
+              lord: chart.houses[r.house - 1]?.lord ?? "",
+              planets: wheelPlanets.filter((p) => p.house === r.house).map((p) => p.name),
+            }));
+
+        const aspectToneOf = (a: ApiAspect): "good" | "bad" | "mixed" | "neutral" | "accent" => {
+          if (a.tone) return a.tone;
+          const n = String(a.nature ?? "").toLowerCase();
+          if (n === "harmonious" || n === "favorable") return "good";
+          if (n === "challenging") return "bad";
+          if (n === "mixed") return "mixed";
+          return "neutral";
+        };
+
+        const aspectRows = wheelAspects.map((a, idx) => {
+          const p1 = a.planet1 ?? a.planetA ?? a.planet_a ?? "";
+          const p2 = a.planet2 ?? a.planetB ?? a.planet_b ?? "";
+          const tone = aspectToneOf(a);
+          const aspLabel = a.aspect ? a.aspect : a.aspectKey ? t(a.aspectKey) : "—";
+          const natLabel = a.nature ?? (tone === "good" ? "favorable" : tone === "bad" ? "challenging" : tone === "mixed" ? "mixed" : "neutral");
+          return {
+            key: `${p1}-${aspLabel}-${p2}-${idx}`,
+            p1,
+            aspect: aspLabel,
+            p2,
+            orb: a.orb_dms ?? a.orbText ?? (typeof a.orb === "number" ? `${a.orb.toFixed(2)}°` : "—"),
+            tone,
+            nature: natLabel,
+          };
+        });
+
+        const renderBar = (label: string, count: number, total: number) => {
+          const pct = Math.round((count / total) * 100);
+          return (
+            <View key={label} style={{ gap: 4 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text variant="small">{label}</Text>
+                <Text variant="small" style={styles.b}>{`${count} (${pct}%)`}</Text>
+              </View>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: "#EFE6DE", overflow: "hidden" }}>
+                <View style={{ height: 6, width: `${pct}%`, backgroundColor: "#8C2D19", borderRadius: 3 }} />
+              </View>
+            </View>
+          );
+        };
+
         return (
           <View testID="western-section">
             <Section title={t("chart_western")}>
               <StatRow>
-                <Stat label={t("western_rising")} value={`${T(western.ascendant.sign)} ${western.ascendant.degreeInSign}`} />
-                <Stat label={T("Sun")} value={`${T(western.sun.sign)} ${western.sun.degreeInSign}`} />
-                <Stat label={T("Moon")} value={`${T(western.moon.sign)} ${western.moon.degreeInSign}`} />
-                {apiW?.angles?.MC?.sign && (
-                  <Stat label="MC" value={`${T(apiW.angles.MC.sign)} ${apiW.angles.MC.degree_in_sign ?? ""}`} />
-                )}
+                <Stat label="ASC / DC" value={`${T(ascSign)} ${ascDeg}`}>
+                  {dcObj?.sign ? (
+                    <Text variant="small">{`DC: ${T(dcObj.sign)} ${dcObj.degree ?? dcObj.degree_in_sign ?? ""}`}</Text>
+                  ) : null}
+                </Stat>
+                <Stat
+                  label="MC / IC"
+                  value={mcObj?.sign ? `${T(mcObj.sign)} ${mcObj.degree ?? mcObj.degree_in_sign ?? ""}` : "—"}
+                >
+                  {icObj?.sign ? (
+                    <Text variant="small">{`IC: ${T(icObj.sign)} ${icObj.degree ?? icObj.degree_in_sign ?? ""}`}</Text>
+                  ) : null}
+                </Stat>
+                <Stat label="Zodiac / Houses" value={apiW?.zodiac ?? "Tropical (Sayana)"}>
+                  <Text variant="small">{apiW?.house_system ?? "Placidus"}</Text>
+                </Stat>
+                <Stat label="Dominant Element / Mode" value={domEl}>
+                  <Text variant="small">{domMod}</Text>
+                </Stat>
               </StatRow>
-              <Card title={t("western_wheel")}>
-                <WesternWheel
-                  testID="western-wheel"
-                  ascLongitude={apiW?.angles?.ASC?.longitude ?? western.ascendant.longitude}
-                  planets={western.planets}
-                  cusps={apiW?.cusps}
-                  angles={apiW?.angles}
-                  aspects={wheelAspects}
-                  ascLabel={t("asc")}
-                  centreLabel={t("western_tropical")}
-                  abbr={abbr}
-                  signLabel={(i) => signShort(SIGNS[i])}
-                  retroMark={mark}
-                />
+
+              <SegmentedControl<"wheel" | ChartStyle>
+                testID="western-chart-style"
+                scroll
+                value={westernStyle}
+                onChange={setWesternStyle}
+                segments={[
+                  { value: "wheel", label: t("western_wheel") },
+                  { value: "north", label: t("north") },
+                  { value: "south", label: t("south") },
+                  { value: "east", label: t("east") },
+                ]}
+              />
+
+              {westernStyle === "wheel" ? (
+                <Card title={t("western_wheel")}>
+                  <WesternWheel
+                    testID="western-wheel"
+                    ascLongitude={ascLon}
+                    planets={wheelPlanets}
+                    cusps={wheelCusps}
+                    angles={anglesForWheel}
+                    aspects={wheelAspects}
+                    ascLabel={t("asc")}
+                    centreLabel={t("western_tropical")}
+                    abbr={abbr}
+                    signLabel={(i) => signShort(SIGNS[i])}
+                    retroMark={mark}
+                  />
+                  <View style={[styles.chips, { marginTop: 10, justifyContent: "center" }]}>
+                    <Chip tone="good" label="Trine 120°" />
+                    <Chip tone="accent" label="Sextile 60°" />
+                    <Chip tone="bad" label="Square 90° / Opp 180°" />
+                    <Chip tone="mixed" label="Conjunction 0°" />
+                  </View>
+                </Card>
+              ) : (
+                <Card title={t("chart_western")}>
+                  <KundliChart
+                    testID="western-kundli"
+                    variant={westernStyle}
+                    lagna={ascSignIdx}
+                    ascLabel={t("asc")}
+                    centreLabel="Sayana"
+                    signLabel={signShort}
+                    bySign={wBySign}
+                  />
+                </Card>
+              )}
+
+              <Card title="Element Balance">
+                <View style={{ gap: 10 }}>
+                  {(["Fire", "Earth", "Air", "Water"] as const).map((el) => renderBar(t(`elem_${el}`), elements[el] ?? 0, elSum))}
+                </View>
               </Card>
-              {(() => {
-                const total = western.planets.length || 1;
-                const renderBar = (label: string, count: number) => {
-                  const pct = Math.round((count / total) * 100);
-                  return (
-                    <View key={label} style={{ gap: 4 }}>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                        <Text variant="small">{label}</Text>
-                        <Text variant="small" style={styles.b}>{`${count} (${pct}%)`}</Text>
-                      </View>
-                      <View style={{ height: 6, borderRadius: 3, backgroundColor: "#EFE6DE", overflow: "hidden" }}>
-                        <View style={{ height: 6, width: `${pct}%`, backgroundColor: "#8C2D19", borderRadius: 3 }} />
-                      </View>
-                    </View>
-                  );
-                };
-                const hemi = apiW?.hemispheres;
-                return (
-                  <>
-                    <Card title="Element Balance">
-                      <View style={{ gap: 10 }}>
-                        {(["Fire", "Earth", "Air", "Water"] as const).map((el) => renderBar(t(`elem_${el}`), western.elements[el]))}
-                      </View>
-                    </Card>
-                    <Card title="Modality & Hemisphere Emphasis">
-                      <View style={{ gap: 10 }}>
-                        {(["Cardinal", "Fixed", "Mutable"] as const).map((md) => renderBar(t(`mod_${md}`), western.modalities[md]))}
-                        {hemi ? (
-                          <Text variant="small" style={styles.muted}>
-                            {`East ${hemi.east ?? 0} / West ${hemi.west ?? 0} · North (Below) ${hemi.north ?? 0} / South (Above) ${hemi.south ?? 0}`}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </Card>
-                  </>
-                );
-              })()}
-              <DataTable scroll columns={westernPlanetCols} rows={western.planets} rowKey={(r) => r.name} />
-              <Section title="Bhava Chalit Cusps (Sripati)">
+              <Card title="Modality & Hemisphere Emphasis">
+                <View style={{ gap: 10 }}>
+                  {(["Cardinal", "Fixed", "Mutable"] as const).map((md) => renderBar(t(`mod_${md}`), modalities[md] ?? 0, modSum))}
+                  <Text variant="small" style={styles.muted}>
+                    {`East ${eastCnt} / West ${westCnt} · North (Below) ${northCnt} / South (Above) ${southCnt}`}
+                  </Text>
+                </View>
+              </Card>
+
+              <Section title={t("positions")}>
+                <DataTable scroll columns={westernPlanetCols} rows={wheelPlanets} rowKey={(r) => r.name} />
+              </Section>
+
+              <Section title={t("bhava_cusps")}>
                 <DataTable
                   scroll
                   columns={[
-                    { key: "h", label: t("house"), width: 64, render: (r) => <Text style={styles.b}>{String(r.house)}</Text> },
-                    { key: "s", label: t("sign"), width: 108, render: (r) => T(r.midSign) },
-                    { key: "deg", label: "Degree", width: 98, render: (r) => r.midDeg },
-                    { key: "l", label: t("lord"), width: 98, render: (r) => T(chart.houses[r.house - 1]?.lord ?? "") || "—" },
+                    { key: "h", label: t("house"), width: 64, render: (r) => String(r.house) },
+                    { key: "s", label: t("sign"), width: 108, render: (r) => T(r.sign) },
+                    { key: "deg", label: t("degree"), width: 98, render: (r) => r.degree },
+                    { key: "l", label: t("lord"), width: 98, render: (r) => T(r.lord) || "—" },
                     {
                       key: "p",
-                      label: "Planets in it",
+                      label: t("occupants"),
                       width: 180,
-                      render: (r) => {
-                        const list = western.planets.filter((p) => p.house === r.house).map((p) => T(p.name));
-                        return list.length > 0 ? list.join(", ") : "—";
-                      },
+                      render: (r) => (r.planets.length > 0 ? r.planets.map(T).join(", ") : "—"),
                     },
                   ]}
-                  rows={chalit.rows}
+                  rows={cuspRows}
                   rowKey={(r) => String(r.house)}
                 />
               </Section>
-              {western.aspects.length > 0 && (
-                <Section title="Aspect">
+
+              {aspectRows.length > 0 && (
+                <Section title={t("aspect_type")}>
                   <DataTable
                     scroll
                     columns={[
-                      { key: "p1", label: "Graha 1", width: 104, render: (r) => <Text style={styles.b}>{T(r.planetA)}</Text> },
-                      { key: "a", label: "Aspect", width: 112, render: (r) => t(r.aspectKey) },
-                      { key: "p2", label: "Graha 2", width: 104, render: (r) => <Text style={styles.b}>{T(r.planetB)}</Text> },
-                      { key: "o", label: "Orb", width: 84, render: (r) => r.orbText },
+                      { key: "p1", label: `${t("graha")} 1`, width: 112, render: (r) => <Text style={styles.b}>{T(r.p1)}</Text> },
+                      { key: "a", label: t("aspect_type"), width: 112, render: (r) => T(r.aspect) },
+                      { key: "p2", label: `${t("graha")} 2`, width: 112, render: (r) => <Text style={styles.b}>{T(r.p2)}</Text> },
+                      { key: "o", label: t("orb"), width: 92, render: (r) => <Text style={styles.muted}>{r.orb}</Text> },
                       {
                         key: "st",
-                        label: "Status",
-                        width: 112,
-                        render: (r) => (
-                          <Chip
-                            tone={r.tone}
-                            label={r.tone === "good" ? "favorable" : r.tone === "bad" ? "challenging" : r.tone === "mixed" ? "mixed" : "neutral"}
-                          />
-                        ),
+                        label: t("status"),
+                        width: 118,
+                        render: (r) => <Chip tone={r.tone} label={T(r.nature)} />,
                       },
                     ]}
-                    rows={western.aspects}
-                    rowKey={(r) => `${r.planetA}-${r.planetB}`}
+                    rows={aspectRows}
+                    rowKey={(r) => r.key}
                   />
                 </Section>
               )}
@@ -1401,7 +1603,12 @@ const ChartLalKitabSection = memo(function ChartLalKitabSection({
     { key: "vp", label: `Varshphal House${age ? ` (${age})` : ""}`, width: 140, render: (r) => `House ${r.house}` },
     { key: "pk", label: "Pakka Ghar", width: 130, render: (r) => r.pakkaHouses.map((h) => `House ${h}`).join(", ") },
     { key: "s", label: "Sign (D1)", width: 108, render: (r) => T(r.vedicSign) },
-    { key: "w", label: "Lal Kitab Theme", width: 180, render: (r) => r.companions.map(T).join(", ") || "—" },
+    {
+      key: "w",
+      label: "Lal Kitab Theme",
+      width: 260,
+      render: (r) => `${T(r.planet)} in House ${r.house}${r.isPakkaGhar ? " (Pakka Ghar)" : ""}${r.companions.length ? ` · with ${r.companions.map(T).join(", ")}` : ""}`,
+    },
   ], [t, T, styles.b, age]);
 
   return (
@@ -1657,6 +1864,8 @@ const ChartTransitSection = memo(function ChartTransitSection({
     ? `${t("chart_transit_today")} (${activeReport.date})`
     : t("chart_transit_today");
 
+  const kpTodayQuery = useKpToday<Json>(kundli!, lang, day, !dailyReport && !!kundli);
+  const kpTransits = kpTodayQuery.data?.transits as Json[] | undefined;
   return (
     <View testID="transit-section">
       <Section title={heading}>
@@ -1784,9 +1993,15 @@ const TransitTodayBody = memo(function TransitTodayBody({
           />
         </Card>
       ))}
-      <View testID="transit-today-table">
-        <DataTable scroll columns={cols} rows={rows} rowKey={(r) => r.planet} />
-      </View>
+      <TransitsTable
+        transits={report.transits.map((tr) => {
+          const kp = kpTransits?.find((k) => k.planet === tr.planet);
+          return kp
+            ? { ...tr, degree_in_sign: kp.degree_in_sign, pada: kp.pada, retrograde: kp.retrograde }
+            : tr;
+        })}
+        showLagnaAndBindus
+      />
     </>
   );
 });

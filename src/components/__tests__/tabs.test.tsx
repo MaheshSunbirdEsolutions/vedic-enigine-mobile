@@ -21,7 +21,7 @@ import { SadeSatiTab } from "@/components/tabs/SadeSatiTab";
 import { SimpleReportView } from "@/components/tabs/SimpleReportView";
 import { usePreferences } from "@/state/preferences";
 import { renderWithProviders } from "@/test/render";
-import type { Chart, DailyReport, Dasha, Interpretation, Kundli, MatchResult, Panchang, SadeSati, SimpleReport } from "@/types/api";
+import type { Chart, DailyReport, Dasha, Interpretation, Kundli, MatchResult, Panchang, SadeSati, SarvatobhadraReport, SimpleReport } from "@/types/api";
 
 const now = new Date("2026-11-24T10:00:00+05:30");
 
@@ -638,5 +638,157 @@ describe("tabs render real engine responses", () => {
     await renderWithProviders(<MatchResultView m={enhancedMatch} />);
     expect(screen.getByText("Raw: 20")).toBeTruthy();
     expect(screen.getByText("Mutual Manglik cancellation applied.")).toBeTruthy();
+  });
+
+  it("chart tab: Western System renders backend Tropical/Placidus object payload & style switch", async () => {
+    const apiDetails = {
+      western: {
+        zodiac: "Tropical (Sayana)",
+        house_system: "Placidus",
+        ascendant: { sign: "Taurus", sign_index: 2, degree: "9°20'50\"", longitude: 39.3472 },
+        mc: { sign: "Capricorn", sign_index: 10, degree: "25°42'20\"", longitude: 295.7056 },
+        dc: { sign: "Scorpio", sign_index: 8, degree: "9°20'50\"", longitude: 219.3472 },
+        ic: { sign: "Cancer", sign_index: 4, degree: "25°42'20\"", longitude: 115.7056 },
+        elements: { Fire: 2, Earth: 3, Air: 0, Water: 5 },
+        modalities: { Cardinal: 5, Fixed: 1, Mutable: 4 },
+        hemispheres: { eastern: 5, western: 5, northern: 4, southern: 6 },
+        dominant_element: "Water",
+        dominant_modality: "Cardinal",
+        planets: {
+          Sun: { longitude: 108.5, sign: "Cancer", sign_index: 4, degree_in_sign: "18°30'00\"", house: 3, element: "Water", modality: "Cardinal", retrograde: false },
+          Moon: { longitude: 264.2, sign: "Sagittarius", sign_index: 9, degree_in_sign: "24°12'00\"", house: 8, element: "Fire", modality: "Mutable", retrograde: false },
+          Uranus: { longitude: 298.8, sign: "Capricorn", sign_index: 10, degree_in_sign: "28°48'00\"", house: 9, element: "Earth", modality: "Cardinal", retrograde: true },
+        },
+        cusps: Array.from({ length: 12 }, (_, i) => ({
+          house: i + 1,
+          sign: i === 0 ? "Taurus" : "Aries",
+          degree: "9°20'50\"",
+          longitude: (39.3472 + i * 30) % 360,
+          lord: "Venus",
+          planets: i === 2 ? ["Sun"] : [],
+        })),
+        aspects: [
+          { planet1: "Sun", planet2: "Moon", aspect: "Trine", angle: 120, orb: 4.3, orb_dms: "4°18'00\"", nature: "harmonious" },
+        ],
+      },
+    };
+    await renderWithProviders(
+      <ChartTab
+        chart={chart as unknown as Chart}
+        chartDetails={apiDetails as unknown as import("@/types/api").ChartDetailsResponse}
+        initialView="western"
+      />,
+    );
+    expect(screen.getByTestId("western-section")).toBeTruthy();
+    expect(screen.getByTestId("western-wheel")).toBeTruthy();
+    expect(screen.getByText("Taurus 9°20'50\"")).toBeTruthy();
+    expect(screen.getByText("Capricorn 25°42'20\"")).toBeTruthy();
+    expect(screen.getByText("East 5 / West 5 · North (Below) 4 / South (Above) 6")).toBeTruthy();
+    expect(screen.getAllByText("5 (50%)")).toHaveLength(2);
+    expect(screen.getByText("Planetary positions")).toBeTruthy();
+    expect(screen.getByText("Bhava Chalit Cusps (Sripati)")).toBeTruthy();
+    expect(screen.getByText("Planets in it")).toBeTruthy();
+    expect(screen.getAllByText("Aspect").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Graha 1")).toBeTruthy();
+    expect(screen.getByText("Graha 2")).toBeTruthy();
+    expect(screen.getAllByText("Status").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("Placidus House Cusps")).toBeNull();
+    expect(screen.queryByText("Major Aspects")).toBeNull();
+    expect(screen.queryByText("Occupants")).toBeNull();
+    expect(screen.queryByText("Nature")).toBeNull();
+    expect(screen.getByText("Uranus")).toBeTruthy();
+    expect(screen.getByText("4°18'00\"")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("western-chart-style-north"));
+    expect(screen.getByTestId("western-kundli")).toBeTruthy();
+  });
+
+  it("chart tab: Sarvatobhadra Chakra renders web API grid/stats/vedhas and zoom controls", async () => {
+    const apiSbc = {
+      as_of: "2026-12-18T12:00:00",
+      native: {
+        nakshatra: { name: "Mula", pada: 1, cell: [8, 5] },
+        rashi: { sign: "Sagittarius", cell: [6, 4] },
+        akshara: { syllable_en: "Ye", syllable_hi: "ये", letter_en: "Ya", letter_hi: "य", cell: [7, 6] },
+        tithi: { number: 14, name: "Chaturdashi", group_en: "Rikta", group_hi: "रिक्ता", paksha: "Shukla", cell: [4, 3] },
+        vara: { lord: "Moon", name_en: "Monday", name_hi: "सोमवार", group_en: "Bhadra", group_hi: "भद्रा", cell: [4, 5] },
+      },
+      grid: [
+        { row: 0, col: 0, kind: "swara", en: "A", hi: "अ" },
+        { row: 8, col: 5, kind: "nakshatra", en: "Mula", hi: "मूल" },
+        { row: 6, col: 4, kind: "rashi", en: "Sagittarius", hi: "धनु" },
+        { row: 4, col: 3, kind: "tithi_vara", en: "Rikta", hi: "रिक्ता", sub_en: "4/9/14·Fri", sub_hi: "4/9/14·शुक्र" },
+      ],
+      transit: {
+        summary: { benefic_vedhas: 6, malefic_vedhas: 9, overall: "challenging" },
+        planets: [
+          {
+            planet: "Sun",
+            sign: "Sagittarius",
+            degree_in_sign: "2°14'02\"",
+            nakshatra: "Mula",
+            cell: [8, 5],
+            benefic: false,
+            retrograde: false,
+            occupies: ["nakshatra"],
+            hits_pillars: ["nakshatra", "akshara", "vara"],
+            vedha: {
+              left: { cells: [[7, 6]], end_en: "Chitra", end_hi: "चित्रा", hits: ["akshara"] },
+              front: { cells: [[4, 5]], end_en: "Punarvasu", end_hi: "पुनर्वसु", hits: ["vara"] },
+              right: { cells: [[7, 4]], end_en: "Revati", end_hi: "रेवती", hits: [] },
+            },
+          },
+          {
+            planet: "Jupiter",
+            sign: "Leo",
+            degree_in_sign: "2°44'28\"",
+            nakshatra: "Magha",
+            cell: [1, 8],
+            benefic: true,
+            retrograde: true,
+            occupies: [],
+            hits_pillars: ["vara"],
+            vedha: {
+              left: { cells: [[4, 5]], end_en: "Shravana", end_hi: "श्रवण", hits: ["vara"] },
+              front: { cells: [[1, 0]], end_en: "Bharani", end_hi: "भरणी", hits: [] },
+              right: { cells: [[0, 7]], end_en: "Ashlesha", end_hi: "आश्लेषा", hits: [] },
+            },
+          },
+        ],
+        pillars: {
+          nakshatra: { status: "afflicted", vedhas: [{ planet: "Sun", direction: "occupies", benefic: false }] },
+          rashi: { status: "clear", vedhas: [] },
+          akshara: { status: "afflicted", vedhas: [{ planet: "Sun", direction: "left", benefic: false }] },
+          tithi: { status: "clear", vedhas: [] },
+          vara: { status: "mixed", vedhas: [{ planet: "Sun", direction: "front", benefic: false }, { planet: "Jupiter", direction: "left", benefic: true }] },
+        },
+      },
+      natal: { summary: { benefic_vedhas: 0, malefic_vedhas: 0, overall: "clear" }, planets: [], pillars: {} },
+    };
+
+    await renderWithProviders(
+      <ChartTab
+        chart={chart as unknown as Chart}
+        sarvatobhadraReport={apiSbc as unknown as SarvatobhadraReport}
+        initialView="sarvatobhadra"
+      />,
+    );
+
+    expect(screen.getByTestId("sarvatobhadra-section")).toBeTruthy();
+    expect(screen.getByTestId("sbc-grid-svg")).toBeTruthy();
+    expect(screen.getByText("Mula (1)")).toBeTruthy();
+    expect(screen.getByText("Ye (Ya)")).toBeTruthy();
+    expect(screen.getByText("6 benefic · 9 malefic")).toBeTruthy();
+    expect(screen.getByText("Trace Vedha Rays:")).toBeTruthy();
+    expect(screen.getByText("5 Native Targets — Sarvatobhadra Vedha Status")).toBeTruthy();
+    expect(screen.getByText("Planetary Positions & Tri-Directional Vedhas")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("sbc-zoom-in"));
+    expect(screen.getByText("125%")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("sbc-zoom-in"));
+    expect(screen.getByText("150%")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("sbc-zoom-reset"));
+    expect(screen.getByText("100%")).toBeTruthy();
   });
 });
