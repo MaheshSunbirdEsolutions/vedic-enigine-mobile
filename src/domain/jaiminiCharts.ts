@@ -7,17 +7,74 @@
  */
 import type { Chart } from "@/types/api";
 import { charSignLord, jaiminiDegreeInSign } from "./altDashas";
-import { placementsFor, signIndex, SIGNS } from "./chart";
+import { PLANET_ORDER, placementsFor, signIndex, SIGNS } from "./chart";
+
+const SIGN_LORD_BY_INDEX = [
+  "Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury",
+  "Venus", "Mars", "Jupiter", "Saturn", "Saturn", "Jupiter",
+] as const;
+
+const ISHTA_OCCUPANT_PRIORITY = [
+  "Ketu", "Jupiter", "Venus", "Moon", "Sun", "Mercury", "Mars", "Saturn", "Rahu",
+];
 
 export const KARAKA_ORDER = [
-  { code: "AK", labelEn: "Atmakaraka", labelHi: "आत्मकारक" },
-  { code: "AmK", labelEn: "Amatyakaraka", labelHi: "अमात्यकारक" },
-  { code: "BK", labelEn: "Bhratrikaraka", labelHi: "भ्रातृकारक" },
-  { code: "MK", labelEn: "Matrikaraka", labelHi: "मातृकारक" },
-  { code: "PiK", labelEn: "Pitrikaraka", labelHi: "पितृकारक" },
-  { code: "PK", labelEn: "Putrakaraka", labelHi: "पुत्रकारक" },
-  { code: "GK", labelEn: "Gnatikaraka", labelHi: "ज्ञाति कारक" },
-  { code: "DK", labelEn: "Darakaraka", labelHi: "दारकारक" },
+  {
+    code: "AK",
+    labelEn: "Atmakaraka",
+    labelHi: "आत्मकारक",
+    coversEn: "Atmakaraka – the soul, the chart's king",
+    coversHi: "आत्मकारक – आत्मा, कुंडली का राजा",
+  },
+  {
+    code: "AmK",
+    labelEn: "Amatyakaraka",
+    labelHi: "अमात्यकारक",
+    coversEn: "Amatyakaraka – career, advisers",
+    coversHi: "अमात्यकारक – करियर, सलाहकार",
+  },
+  {
+    code: "BK",
+    labelEn: "Bhratrikaraka",
+    labelHi: "भ्रातृकारक",
+    coversEn: "Bhratrikaraka – siblings, guru",
+    coversHi: "भ्रातृकारक – भाई-बहन, गुरु",
+  },
+  {
+    code: "MK",
+    labelEn: "Matrikaraka",
+    labelHi: "मातृकारक",
+    coversEn: "Matrikaraka – mother, education",
+    coversHi: "मातृकारक – माता, शिक्षा",
+  },
+  {
+    code: "PiK",
+    labelEn: "Pitrikaraka",
+    labelHi: "पितृकारक",
+    coversEn: "Pitrikaraka – father",
+    coversHi: "पितृकारक – पिता",
+  },
+  {
+    code: "PK",
+    labelEn: "Putrakaraka",
+    labelHi: "पुत्रकारक",
+    coversEn: "Putrakaraka – children, creativity",
+    coversHi: "पुत्रकारक – संतान, रचनात्मकता",
+  },
+  {
+    code: "GK",
+    labelEn: "Gnatikaraka",
+    labelHi: "ज्ञाति कारक",
+    coversEn: "Gnatikaraka – rivals, obstacles, disease",
+    coversHi: "ज्ञाति कारक – प्रतिद्वंद्वी, बाधाएँ, रोग",
+  },
+  {
+    code: "DK",
+    labelEn: "Darakaraka",
+    labelHi: "दारकारक",
+    coversEn: "Darakaraka – spouse",
+    coversHi: "दारकारक – जीवनसाथी",
+  },
 ] as const;
 
 const KARAKA_PLANETS = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu"] as const;
@@ -26,6 +83,8 @@ export type KarakaRow = {
   code: string;
   labelEn: string;
   labelHi: string;
+  coversEn: string;
+  coversHi: string;
   planet: string;
   jaiminiDeg: number;
   d1Sign: string;
@@ -41,6 +100,7 @@ export type ArudhaPadaRow = {
   arudhaSignIndex: number; // 0..11
   houseFromLagna: number;  // 1..12
   houseFromAL: number;     // 1..12
+  planetsInIt: string[];
 };
 
 export type JaiminiChartsResult = {
@@ -49,6 +109,9 @@ export type JaiminiChartsResult = {
   atmakaraka: KarakaRow;
   karakamsaSign: string;
   karakamsaSignIndex: number;
+  ishtaSign: string;
+  ishtaSignIndex: number;
+  ishtaPlanet: string;
   /** Karakamsa Chart: AK's D9 sign as Lagna, D1 planets placed by sign index 0..11. */
   karakamsa: { lagna: number; planets: Record<string, number> };
   /** Swamsa Chart: AK's D9 sign as Lagna, D9 planets placed by sign index 0..11. */
@@ -82,6 +145,8 @@ export function computeJaiminiCharts(chart: Chart): JaiminiChartsResult {
       code: meta.code,
       labelEn: meta.labelEn,
       labelHi: meta.labelHi,
+      coversEn: meta.coversEn,
+      coversHi: meta.coversHi,
       ...item,
     };
   });
@@ -93,6 +158,8 @@ export function computeJaiminiCharts(chart: Chart): JaiminiChartsResult {
     code: "AK",
     labelEn: "Atmakaraka",
     labelHi: "आत्मकारक",
+    coversEn: KARAKA_ORDER[0].coversEn,
+    coversHi: KARAKA_ORDER[0].coversHi,
     planet: "Sun",
     jaiminiDeg: 0,
     d1Sign: chart.lagna.sign,
@@ -105,6 +172,14 @@ export function computeJaiminiCharts(chart: Chart): JaiminiChartsResult {
 
   const d1 = placementsFor(chart, "D1");
   const d9 = placementsFor(chart, "D9");
+
+  const ishtaSignIndex = (karakamsaSignIndex + 11) % 12;
+  const ishtaSign = SIGNS[ishtaSignIndex];
+  const ishtaOccupants = Object.entries(d9.planets)
+    .filter(([, s]) => s === ishtaSignIndex)
+    .map(([p]) => p)
+    .sort((a, b) => ISHTA_OCCUPANT_PRIORITY.indexOf(a) - ISHTA_OCCUPANT_PRIORITY.indexOf(b));
+  const ishtaPlanet = ishtaOccupants[0] ?? SIGN_LORD_BY_INDEX[ishtaSignIndex];
 
   // Compute all 12 Arudha Padas (AL, A2..A11, UL)
   const d1Lagna = d1.lagna; // 0..11
@@ -125,6 +200,7 @@ export function computeJaiminiCharts(chart: Chart): JaiminiChartsResult {
     const arudhaSignIndex = arudhaSign1 - 1;
     const houseFromLagna = ((arudhaSignIndex - d1Lagna + 12) % 12) + 1;
     const pada = h === 1 ? "AL" : h === 12 ? "UL" : `A${h}`;
+    const planetsInIt = PLANET_ORDER.filter((p) => d1.planets[p] === arudhaSignIndex);
 
     rawArudhas.push({
       pada,
@@ -134,6 +210,7 @@ export function computeJaiminiCharts(chart: Chart): JaiminiChartsResult {
       arudhaSign: SIGNS[arudhaSignIndex],
       arudhaSignIndex,
       houseFromLagna,
+      planetsInIt,
     });
   }
 
@@ -156,6 +233,9 @@ export function computeJaiminiCharts(chart: Chart): JaiminiChartsResult {
     atmakaraka,
     karakamsaSign,
     karakamsaSignIndex,
+    ishtaSign,
+    ishtaSignIndex,
+    ishtaPlanet,
     karakamsa: { lagna: karakamsaSignIndex, planets: d1.planets },
     swamsa: { lagna: karakamsaSignIndex, planets: d9.planets },
     arudhas,

@@ -293,6 +293,7 @@ describe("Reports tab", () => {
         planet: "Jupiter",
         summary: "Wisdom path",
         synergy_with_radical: "Friendly synergy",
+        points: ["Integrity builds wealth"],
         compatibility: { code: "friendly", label: "Friendly" },
       },
       name_analysis: {
@@ -305,10 +306,11 @@ describe("Reports tab", () => {
         vs_radical: { code: "friendly", label: "Harmonious" },
         vs_destiny: { code: "friendly", label: "Harmonious" },
         verdict: "Supportive name vibration",
+        summary: "Sharp communication and intellect",
       },
-      auspicious_place_time: { direction: "South", places: "South-facing zones", times: "Morning", lucky_dates: [9, 18], lucky_days: "Tuesday" },
+      auspicious_place_time: { direction: "South", destiny_direction: "North-East", places: "South-facing zones", times: "Morning", lucky_dates: [9, 18], lucky_days: "Tuesday" },
       health_career: { health: "Steady vitality", career: "Management, Engineering", destiny_career: "Advisory & leadership" },
-      fasts_remedies: { fast: "Tuesday", deity: "Hanuman", mantra: "Om Hanumate Namah", remedies: ["Donate copper on Tuesdays"] },
+      fasts_remedies: { fast: "Tuesday", deity: "Hanuman", mantra: "Om Hanumate Namah", gem: "Red Coral", metal: "Copper", remedies: ["Donate copper on Tuesdays"] },
     });
     mockApi.reports.raw.mockImplementation((id: string, body: { name?: string }) =>
       id === "numerology" ? Promise.resolve(makeNumRes(body?.name ?? "Mahesh")) : Promise.resolve(lifelong),
@@ -325,6 +327,15 @@ describe("Reports tab", () => {
     expect(screen.getByText("9 · Mars")).toBeTruthy();
     expect(screen.getByText("3 · Jupiter")).toBeTruthy();
     expect(screen.getByText("5 (23)")).toBeTruthy();
+    expect(screen.getByText(/Om Kram Krim Kraum Sah Bhaumaya Namah/)).toBeTruthy();
+    expect(screen.getByText("Integrity builds wealth")).toBeTruthy();
+    expect(screen.getByText("Chaldean System")).toBeTruthy();
+    expect(screen.getByText("Pythagorean System")).toBeTruthy();
+    expect(screen.getByText("Sharp communication and intellect")).toBeTruthy();
+    expect(screen.getByText("Auspicious Time Periods")).toBeTruthy();
+    expect(screen.getByText("Health & Vitality")).toBeTruthy();
+    expect(screen.getByText("Career & Professions")).toBeTruthy();
+    expect(screen.getByText("Recommended Fast")).toBeTruthy();
 
     await fireEvent.changeText(screen.getByTestId("numerology-name-input"), "Ram");
     expect(await screen.findByText("7 (7)")).toBeTruthy();

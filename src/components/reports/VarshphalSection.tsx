@@ -5,6 +5,8 @@ import { Block, Chips, Fold, H3, LabelLine, LkChart, Note, PageLinks, PlacementC
 import { Chip, DataTable, SegmentedControl, Stat, StatRow, Text } from "@/components/ui";
 import { labelsBySign, placementsFor, retrogrades } from "@/domain/chart";
 import { dignityTone } from "@/domain/tone";
+import { formatDate } from "@/domain/format";
+import { computeLalKitabMonths } from "@/domain/lalKitabMonths";
 import { useI18n } from "@/i18n/I18nProvider";
 import { usePreferences, type ChartStyle } from "@/state/preferences";
 import { spacing, useTheme } from "@/theme";
@@ -865,6 +867,30 @@ export function VarshphalReportView({ r, books }: { r: Json; books: Json }) {
           {tpBySign && (
             <KundliChart testID="varsh-tp-chart" variant={chartStyle} lagna={tpBySign.lagna} ascLabel={t("asc")} centreLabel="TP" signLabel={signShort} bySign={tpBySign.bySign} />
           )}
+          {(() => {
+            const lkAnnual = (lk?.annual_houses ?? lk?.varshphal?.annual_houses) as Record<string, number> | undefined;
+            if (!lkAnnual) return null;
+            const bySign: string[][] = Array.from({ length: 12 }, () => []);
+            for (const [planet, house] of Object.entries(lkAnnual)) {
+              const hIdx = Math.max(0, Math.min(11, (Number(house) || 1) - 1));
+              bySign[hIdx].push(abbr(planet));
+            }
+            const ageNum = lk?.age ?? r.age;
+            return (
+              <View style={styles.filterRow}>
+                <H3>{`${t("lk_annual")}${ageNum != null ? ` (${t("year")} ${ageNum})` : ""}`}</H3>
+                <KundliChart
+                  testID="varsh-tp-lk-chart"
+                  variant={chartStyle}
+                  lagna={0}
+                  ascLabel={t("asc")}
+                  centreLabel="LK"
+                  signLabel={signShort}
+                  bySign={bySign}
+                />
+              </View>
+            );
+          })()}
           <DataTable
             scroll
             rowKey={(x: Json) => x.p}
@@ -902,27 +928,50 @@ export function VarshphalReportView({ r, books }: { r: Json; books: Json }) {
 
       {showLk && lk && (() => {
         const annualHouses = (lk.annual_houses ?? lk.varshphal?.annual_houses) as Record<string, number> | undefined;
-        const annualBySign: string[][] = Array.from({ length: 12 }, () => []);
-        if (annualHouses) {
-          for (const [planet, house] of Object.entries(annualHouses)) {
-            const hIdx = Math.max(0, Math.min(11, (Number(house) || 1) - 1));
-            annualBySign[hIdx].push(abbr(planet));
-          }
-        }
         return (
           <View testID="varsh-lk-section">
             <H3>{t("lk_annual")}</H3>
-            {annualHouses && (
-              <KundliChart
-                testID="varsh-lk-chart"
-                variant={chartStyle}
-                lagna={0}
-                ascLabel={t("asc")}
-                centreLabel="LK"
-                signLabel={signShort}
-                bySign={annualBySign}
-              />
-            )}
+            {annualHouses && (() => {
+              const months = computeLalKitabMonths(annualHouses);
+              if (!months.length) return null;
+              return (
+                <Fold summary={`${t("lk_12_months")}${lk.age != null || r.age != null ? ` (${lk.age ?? r.age})` : ""}`}>
+                  {months.map((m) => {
+                    const mBySign: string[][] = Array.from({ length: 12 }, () => []);
+                    for (const [planet, house] of Object.entries(m.houses)) {
+                      const hIdx = Math.max(0, Math.min(11, (Number(house) || 1) - 1));
+                      mBySign[hIdx].push(abbr(planet));
+                    }
+                    return (
+                      <Block key={m.month} tone="neutral" title={`${t("lk_month")} ${m.month}`}>
+                        <KundliChart
+                          testID={`varsh-lk-month-${m.month}`}
+                          variant={chartStyle}
+                          lagna={0}
+                          ascLabel={t("asc")}
+                          centreLabel={`M${m.month}`}
+                          signLabel={signShort}
+                          bySign={mBySign}
+                        />
+                        <Fold summary={hi ? "ग्रह स्थिति देखें" : "View Placements"}>
+                          <DataTable
+                            scroll
+                            rows={Object.entries<number>(m.houses).map(([planet, house]) => ({ planet, house }))}
+                            rowKey={(x: Json) => x.planet}
+                            columns={[
+                              { key: "g", label: t("graha"), width: 88, render: (x: Json) => <Text weight="semibold">{T(x.planet)}</Text> },
+                              { key: "h", label: t("house"), width: 64, render: (x: Json) => <Text weight="semibold">{String(x.house)}</Text> },
+                              { key: "b", label: t("bhav"), width: 112, render: (x: Json) => r.bhav_names?.[x.house]?.name ?? "—" },
+                              { key: "c", label: t("meaning"), width: 210, render: (x: Json) => <Text variant="small">{r.bhav_names?.[x.house]?.meaning ?? "—"}</Text> },
+                            ]}
+                          />
+                        </Fold>
+                      </Block>
+                    );
+                  })}
+                </Fold>
+              );
+            })()}
             {Array.isArray(lk.planets) && lk.planets.length > 0 && (
               <Fold summary={t("lk_annual")} open>
                 {lk.planets.map((e: Json, idx: number) => {
