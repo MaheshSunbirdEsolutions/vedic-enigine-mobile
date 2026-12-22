@@ -6,7 +6,7 @@ import { SadeSatiTab } from "@/components/tabs/SadeSatiTab";
 import { Chip, DataTable, IconButton, Stat, StatRow, Text } from "@/components/ui";
 import { labelsBySign, placementsFor, signIndex, SIGNS } from "@/domain/chart";
 import {
-  evaluateKaalSarpParihara, evaluateMangalDoshaParihara, evaluateMatchParihara, type DoshaStatus,
+  evaluateKaalSarpParihara, evaluateMangalDoshaParihara, type DoshaStatus,
 } from "@/domain/doshaCancellations";
 import {
   computeMoonSignReport, type AscendantReportData, type BrihatKundliData, type CareerHoroscopeData,
@@ -18,12 +18,6 @@ import { makeStyles } from "@/theme";
 import type { Chart } from "@/types/api";
 import { Block, Bullets, Chips, Fold, H2, H3, LabelLine, Note, P, PlacementCard, RemedySet, verdictTone, type Json } from "./parts";
 import { FullReport, HealthIndexReport, IshtDevataReport, LalKitabReport, YearlyReport } from "./ReportViews";
-
-const NAK_LIST = [
-  "Ashwini", "Bharani", "Krittika", "Rohini", "Mrigashira", "Ardra", "Punarvasu", "Pushya", "Ashlesha",
-  "Magha", "Purva Phalguni", "Uttara Phalguni", "Hasta", "Chitra", "Swati", "Vishakha", "Anuradha", "Jyeshtha",
-  "Mula", "Purva Ashadha", "Uttara Ashadha", "Shravana", "Dhanishta", "Shatabhisha", "Purva Bhadrapada", "Uttara Bhadrapada", "Revati",
-];
 
 const doshaStatusTone = (st: DoshaStatus): "good" | "mixed" | "bad" | "neutral" =>
   st === "none" || st === "cancelled" ? "good" : st === "reduced" ? "mixed" : "bad";
@@ -685,7 +679,6 @@ export function PlanetsConsiderationReport({ rows: directRows, r: apiR }: { rows
 // ---------- 8. Dosha Cancellations (Parihara) ----------
 export function DoshaPariharaReport({ r: apiR, chart: directChart }: { r?: Json; chart?: Chart }) {
   const { t, T, lang } = useI18n();
-  const s = useStyles();
   const chart = directChart ?? (apiR?.chart as Chart | undefined);
   const apiManglik = chart?.doshas?.manglik;
   const apiKs = chart?.doshas?.kaal_sarp;
@@ -693,26 +686,7 @@ export function DoshaPariharaReport({ r: apiR, chart: directChart }: { r?: Json;
   const mangal = useMemo(() => (chart ? evaluateMangalDoshaParihara(chart, lang) : null), [chart, lang]);
   const ks = useMemo(() => (chart ? evaluateKaalSarpParihara(chart, lang) : null), [chart, lang]);
 
-  const [partnerSignIdx, setPartnerSignIdx] = useState<number>(() => ((chart?.planets?.Moon?.sign_index ?? 1) % 12));
-  const [partnerNakIdx, setPartnerNakIdx] = useState<number>(0);
-
-  const matchParihara = useMemo(
-    () =>
-      chart
-        ? evaluateMatchParihara(
-            chart.planets.Moon.sign,
-            chart.planets.Moon.nakshatra.name,
-            chart.planets.Moon.nakshatra.pada,
-            SIGNS[partnerSignIdx],
-            NAK_LIST[partnerNakIdx],
-            1,
-            lang,
-          )
-        : null,
-    [chart, partnerSignIdx, partnerNakIdx, lang],
-  );
-
-  if (!mangal || !ks || !matchParihara) return null;
+  if (!mangal || !ks) return null;
 
   const mangalReasons = apiManglik?.cancellations?.length ? apiManglik.cancellations : mangal.reasons;
   const ksReasons = apiKs?.cancellations?.length ? apiKs.cancellations : ks.reasons;
@@ -748,24 +722,6 @@ export function DoshaPariharaReport({ r: apiR, chart: directChart }: { r?: Json;
       >
         <LabelLine label={lang === "hi" ? "राहु / केतु अक्ष" : "Rahu / Ketu Axis"}>{`H${ks.rahuHouse} / H${ks.ketuHouse}`}</LabelLine>
         <Bullets items={ksReasons} />
-      </Block>
-
-      <H2>{t("parihara_match")}</H2>
-      <Block
-        tone={doshaStatusTone(matchParihara.bhakootStatus === "active" || matchParihara.nadiStatus === "active" ? "active" : "cancelled")}
-        title={`${T(matchParihara.signA)} (${T(matchParihara.nakA)}) ↔ ${T(matchParihara.signB)} (${T(matchParihara.nakB)})`}
-        right={
-          <View style={s.rowBtns}>
-            <IconButton testID="parihara-partner-sign-prev" icon="chevron-back" size={26} label="Prev Sign" onPress={() => setPartnerSignIdx((i) => (i + 11) % 12)} />
-            <IconButton testID="parihara-partner-sign-next" icon="chevron-forward" size={26} label="Next Sign" onPress={() => setPartnerSignIdx((i) => (i + 1) % 12)} />
-            <IconButton testID="parihara-partner-nak-next" icon="sync-outline" size={26} label="Next Nakshatra" onPress={() => setPartnerNakIdx((i) => (i + 1) % 27)} />
-          </View>
-        }
-      >
-        <LabelLine label={`${t("bhakoot_dosha")} (${matchParihara.bhakootSpacing})`}>{matchParihara.bhakootReason}</LabelLine>
-        <LabelLine label={`${t("nadi_dosha")} (${matchParihara.nadiA} / ${matchParihara.nadiB})`}>{matchParihara.nadiReason}</LabelLine>
-        <LabelLine label={t("parihara_yoni")}>{`${matchParihara.yoni.yoniA} ↔ ${matchParihara.yoni.yoniB}: ${matchParihara.yoni.score}/${matchParihara.yoni.max}`}</LabelLine>
-        <LabelLine label={t("parihara_vashya")}>{`${matchParihara.vashya.groupA} ↔ ${matchParihara.vashya.groupB}: ${matchParihara.vashya.score}/${matchParihara.vashya.max}`}</LabelLine>
       </Block>
     </View>
   );

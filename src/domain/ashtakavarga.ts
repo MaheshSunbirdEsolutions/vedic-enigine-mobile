@@ -164,3 +164,35 @@ export function computeAshtakavarga(chart: Chart): AshtakavargaResult {
 
   return { signs: SIGNS, bav, sav, summary, prasthara };
 }
+
+/** Prefers engine-provided `chart.ashtakavarga` when present, falling back to local calculation. */
+export function resolveAshtakavarga(chart: Chart): AshtakavargaResult {
+  const computed = computeAshtakavarga(chart);
+  const api = chart.ashtakavarga as { sav?: unknown; bav?: Record<string, unknown> } | undefined;
+  if (!api) return computed;
+
+  const hasSav = Array.isArray(api.sav) && api.sav.length === 12;
+  const sav = hasSav ? (api.sav as number[]).map((n) => Number(n) || 0) : computed.sav;
+
+  const bav = { ...computed.bav };
+  if (api.bav && typeof api.bav === "object") {
+    for (const planet of BAV_PLANETS) {
+      const row = api.bav[planet];
+      if (Array.isArray(row) && row.length === 12) {
+        bav[planet] = row.map((n) => Number(n) || 0);
+      }
+    }
+  }
+
+  const savTotal = sum(sav);
+  const savRow: PrastharaRow = { contributor: "SAV", cells: sav, total: savTotal, isSummary: true };
+  const summary: PrastharaRow[] = [
+    ...BAV_PLANETS.map((planet) => ({
+      contributor: planet,
+      cells: bav[planet],
+      total: sum(bav[planet]),
+    })),
+    savRow,
+  ];
+  return { signs: SIGNS, bav, sav, summary, prasthara: computed.prasthara };
+}

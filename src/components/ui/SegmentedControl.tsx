@@ -6,13 +6,23 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from "rea
 import { Platform, ScrollView, View, type LayoutChangeEvent } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { makeStyles, motion, radius, spacing, useTheme } from "@/theme";
+import type { Ionicons } from "@expo/vector-icons";
+import { Icon } from "./Icon";
 import { PressableScale } from "./PressableScale";
 import { Text } from "./Text";
 
 export type Segment<T extends string> = { value: T; label: string };
+export type SegmentAction = {
+  testID?: string;
+  label: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  disabled?: boolean;
+  loading?: boolean;
+  onPress: () => void;
+};
 
-export function SegmentedControl<T extends string>({ segments, value, onChange, scroll, size = "md", testID }: {
-  segments: Segment<T>[]; value: T; onChange: (v: T) => void; scroll?: boolean; size?: "md" | "sm"; testID?: string;
+export function SegmentedControl<T extends string>({ segments, value, onChange, trailingAction, scroll, size = "md", testID }: {
+  segments: Segment<T>[]; value: T; onChange: (v: T) => void; trailingAction?: SegmentAction; scroll?: boolean; size?: "md" | "sm"; testID?: string;
 }) {
   const s = useStyles();
   const t = useTheme();
@@ -58,6 +68,22 @@ export function SegmentedControl<T extends string>({ segments, value, onChange, 
           </PressableScale>
         );
       })}
+      {trailingAction ? (
+        <PressableScale
+          testID={trailingAction.testID}
+          onPress={trailingAction.onPress}
+          disabled={trailingAction.disabled || trailingAction.loading}
+          haptic="selection"
+          scaleTo={0.95}
+          accessibilityRole="button"
+          style={[s.item, sm && s.itemSm, s.actionItem]}
+        >
+          {trailingAction.icon ? <Icon name={trailingAction.icon} size={sm ? 13 : 15} color={t.colors.muted} /> : null}
+          <Text weight="medium" allowFontScaling={!sm} style={[s.label, sm && s.labelSm]} numberOfLines={1}>
+            {trailingAction.label}
+          </Text>
+        </PressableScale>
+      ) : null}
     </View>
   );
   return scroll ? (
@@ -85,4 +111,5 @@ const useStyles = makeStyles((t) => ({
   label: { fontSize: 14, lineHeight: Math.round(19 * t.fonts.lineScale), color: t.colors.muted },
   labelSm: { fontSize: 12.5, lineHeight: Math.round(18 * t.fonts.lineScale) },
   labelOn: { color: t.dark ? t.colors.accent : t.colors.ink },
+  actionItem: { flexDirection: "row", gap: 6 },
 }));

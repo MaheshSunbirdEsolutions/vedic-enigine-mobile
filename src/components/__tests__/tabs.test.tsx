@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import * as Print from "expo-print";
 import { engineApi } from "@/api";
 import chart from "@/__fixtures__/chart.json";
 import dasha from "@/__fixtures__/dasha.json";
@@ -23,6 +24,11 @@ import { renderWithProviders } from "@/test/render";
 import type { Chart, DailyReport, Dasha, Interpretation, Kundli, MatchResult, Panchang, SadeSati, SarvatobhadraReport, SimpleReport } from "@/types/api";
 
 const now = new Date("2026-11-24T10:00:00+05:30");
+
+jest.mock("expo-print", () => ({
+  printAsync: jest.fn().mockResolvedValue(undefined),
+  printToFileAsync: jest.fn().mockResolvedValue({ uri: "file:///tmp/chart.pdf" }),
+}));
 const dailySample = {
   date: "2026-12-04",
   chandrabala: {
@@ -41,13 +47,29 @@ const dailySample = {
     {
       planet: "Jupiter",
       sign: "Gemini",
+      degree_in_sign: "2°44′35″",
       nakshatra: "Punarvasu",
+      pada: 1,
+      retrograde: true,
       house_from_moon: 11,
       house_from_lagna: 11,
       good: true,
       bindus: 6,
       score: 1.2,
       text: "Supportive Jupiter transit today",
+    },
+    {
+      planet: "Rahu",
+      sign: "Capricorn",
+      degree_in_sign: "29°20′03″",
+      nakshatra: "Dhanishta",
+      pada: 2,
+      house_from_moon: 6,
+      house_from_lagna: 6,
+      good: false,
+      bindus: null,
+      score: -0.5,
+      text: "Rahu transit",
     },
   ],
 } as unknown as DailyReport;
@@ -107,15 +129,39 @@ describe("tabs render real engine responses", () => {
 
     await fireEvent.press(screen.getByTestId("chart-style-east"));
     expect(usePreferences.getState().chartStyle).toBe("east");
+  });
 
-    await fireEvent.press(screen.getByTestId("chart-view-d9"));
-    expect(screen.getByText("Navamsa")).toBeTruthy();
-    expect(screen.queryByText("D9 · Navamsa")).toBeNull();
-    expect(screen.getByText("Navamsa chart")).toBeTruthy();
-    expect(screen.queryByText("D9 · Navamsa chart")).toBeNull();
-    expect(screen.queryByTestId("chart-D1")).toBeNull();
-    expect(screen.queryByTestId("chart-Chandra")).toBeNull();
-    expect(screen.getByTestId("chart-D9")).toBeTruthy();
+  it("chart tab: removes Navamsa tab and prints / saves the active chart view as PDF", async () => {
+    (Print.printAsync as jest.Mock).mockClear();
+    await renderWithProviders(<ChartTab chart={chart as unknown as Chart} />);
+    expect(screen.queryByTestId("chart-view-d9")).toBeNull();
+    const printBtn = screen.getByTestId("chart-print-pdf");
+    expect(printBtn).toBeTruthy();
+    expect(screen.getByText("Print / Save as PDF")).toBeTruthy();
+
+    await fireEvent.press(printBtn);
+    await waitFor(() => expect(Print.printAsync).toHaveBeenCalledWith(expect.objectContaining({
+      html: expect.stringContaining("Planetary positions"),
+    })));
+
+    // Switch to another chart tab (Jaimini) and print that specific tab
+    (Print.printAsync as jest.Mock).mockClear();
+    await fireEvent.press(screen.getByTestId("chart-view-karakamsa_arudha"));
+    await fireEvent.press(screen.getByTestId("chart-print-pdf"));
+    await waitFor(() => expect(Print.printAsync).toHaveBeenCalledTimes(1));
+    const jaiminiHtml = ((Print.printAsync as jest.Mock).mock.calls[0][0] as { html: string }).html;
+    expect(jaiminiHtml).toContain("Jaimini (Karakamsa, Swamsa &amp; Arudha)");
+    expect(jaiminiHtml).toContain("Chara karakas (PVR, 8–karaka scheme)");
+    expect(jaiminiHtml).not.toContain("Planetary positions");
+
+    // Switch to Chalit and print that specific tab
+    (Print.printAsync as jest.Mock).mockClear();
+    await fireEvent.press(screen.getByTestId("chart-view-chalit"));
+    await fireEvent.press(screen.getByTestId("chart-print-pdf"));
+    await waitFor(() => expect(Print.printAsync).toHaveBeenCalledTimes(1));
+    const chalitHtml = ((Print.printAsync as jest.Mock).mock.calls[0][0] as { html: string }).html;
+    expect(chalitHtml).toContain("Bhava Chalit Cusps (Sripati)");
+    expect(chalitHtml).not.toContain("Chara karakas");
   });
 
   it("chart tab: Prastharashtakvarga and Aspect on Bhav Madhya options", async () => {
@@ -198,7 +244,12 @@ describe("tabs render real engine responses", () => {
     await renderWithProviders(<ChartTab chart={chart as unknown as Chart} dailyReport={dailySample} kpReport={kp} now={now} />);
     expect(screen.getByTestId("transit-section")).toBeTruthy();
     expect(screen.getByTestId("kp-aspects-section")).toBeTruthy();
-    expect(screen.getByText("Supportive Jupiter transit today")).toBeTruthy();
+    expect(screen.getByTestId("transit-today-table")).toBeTruthy();
+    expect(screen.getByText("Transit Today (2026-12-04)")).toBeTruthy();
+    expect(screen.getByText("2°44′35″")).toBeTruthy();
+    expect(screen.getByText("Punarvasu (1)")).toBeTruthy();
+    expect(screen.getByText("Favorable")).toBeTruthy();
+    expect(screen.getByText("Care")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("chart-view-transit"));
     expect(screen.queryByTestId("chart-D1")).toBeNull();
@@ -207,6 +258,8 @@ describe("tabs render real engine responses", () => {
     expect(screen.getByTestId("transit-section")).toBeTruthy();
     expect(screen.getByTestId("transit-chart-rashi")).toBeTruthy();
     expect(screen.getByTestId("transit-chart-moon")).toBeTruthy();
+    expect(screen.getByText("From Lagna (Leo)")).toBeTruthy();
+    expect(screen.getByText("From Moon (Leo)")).toBeTruthy();
     expect(screen.getByText(/5\/8 \(SAV 30\)/)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("chart-view-chalit"));
@@ -244,6 +297,8 @@ describe("tabs render real engine responses", () => {
     await fireEvent.press(screen.getByTestId("chart-view-shadbala"));
     expect(screen.queryByTestId("friendship-section")).toBeNull();
     expect(screen.getByTestId("shadbala-section")).toBeTruthy();
+    expect(screen.getByText("Strongest Graha")).toBeTruthy();
+    expect(screen.getByText("Strongest House")).toBeTruthy();
     expect(screen.getByTestId("shadbala-planets-table")).toBeTruthy();
     expect(screen.getByTestId("bhavbala-houses-table")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("shadbala-mode-bhavbala"));
@@ -268,14 +323,17 @@ describe("tabs render real engine responses", () => {
     expect(screen.getByTestId("chart-karakamsa")).toBeTruthy();
     expect(screen.getByTestId("chart-swamsa")).toBeTruthy();
     expect(screen.getByTestId("chart-arudha")).toBeTruthy();
+    expect(screen.getByTestId("chart-arudha-al")).toBeTruthy();
+    expect(screen.getByTestId("karakamsa-houses-table")).toBeTruthy();
     expect(screen.getByTestId("karaka-table")).toBeTruthy();
     expect(screen.getByTestId("arudha-table")).toBeTruthy();
+    expect(screen.getByText("Ishta Indicator (12th Swamsa)")).toBeTruthy();
+    expect(screen.getByText("Chara karakas (PVR, 8–karaka scheme)")).toBeTruthy();
+    expect(screen.getByText("Atmakaraka – the soul, the chart's king")).toBeTruthy();
+    expect(screen.getByText("Arudha padas")).toBeTruthy();
+    expect(screen.getByText("Planets in it")).toBeTruthy();
     expect(screen.getAllByText("Scorpio").length).toBeGreaterThan(0); // Karakamsa lagna
     expect(screen.getAllByText("Aries").length).toBeGreaterThan(0); // AL
-
-    // Toggle Arudha Chart between Padas (Lagna) and Planets (AL)
-    await fireEvent.press(screen.getByTestId("arudha-chart-mode-al"));
-    expect(screen.getByTestId("chart-arudha")).toBeTruthy();
   });
 
   it("dasha tab: running periods are open and highlighted; rows toggle", async () => {
@@ -383,6 +441,12 @@ describe("tabs render real engine responses", () => {
 
   it("chart tab supports Astro Sketch, Yogini Dasha, Upagraha, and Sarvatobhadra sections", async () => {
     const details = {
+      bala: {
+        shadbala: [
+          { planet: "Sun", sthana: 160, dig: 30, kala: 100, cheshta: 40, naisargika: 60, drik: 33, total: 423, rupas: 7.05, required: 390, required_rupas: 6.5, ratio: 1.08, rank: 1, strong: true },
+          { planet: "Moon", sthana: 170, dig: 40, kala: 120, cheshta: 50, naisargika: 51.43, drik: 9, total: 440.4, rupas: 7.34, required: 360, required_rupas: 6, ratio: 1.22, rank: 2, strong: true },
+        ],
+      },
       upagraha: {
         upagrahas: [
           { name: "Gulika", category: "Kalavela", sign: "Gemini", sign_index: 3, house: 11, degree_in_sign: "14°10′", conjunctions: ["Jupiter"] },
@@ -416,7 +480,18 @@ describe("tabs render real engine responses", () => {
 
     await fireEvent.press(screen.getByTestId("chart-view-astro_sketch"));
     expect(await screen.findByTestId("astro-sketch-section")).toBeTruthy();
+    expect(screen.getByText("360° Sidereal Zodiac & Nakshatra Mandala")).toBeTruthy();
     expect(screen.getByTestId("astro-sketch-wheel")).toBeTruthy();
+    expect(screen.getByText("D1 · Rashi chart")).toBeTruthy();
+    expect(screen.getByText("D9 · Navamsa chart")).toBeTruthy();
+    expect(screen.getByTestId("sketch-elem-mod")).toBeTruthy();
+    expect(screen.getByText("5 (45%)")).toBeTruthy();
+    expect(screen.getByText("Movable")).toBeTruthy();
+    expect(screen.getByText("Dual")).toBeTruthy();
+    expect(screen.getByTestId("sketch-shadbala")).toBeTruthy();
+    expect(screen.getByText("7.05 ✓")).toBeTruthy();
+    expect(screen.getByTestId("sketch-sav")).toBeTruthy();
+    expect(screen.getByText("36")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("chart-view-yogini"));
     expect(await screen.findByTestId("yogini-dasha-section")).toBeTruthy();
@@ -428,6 +503,92 @@ describe("tabs render real engine responses", () => {
     await fireEvent.press(screen.getByTestId("chart-view-sarvatobhadra"));
     expect(await screen.findByTestId("sarvatobhadra-section")).toBeTruthy();
     expect(screen.getByText("Janma Nakshatra")).toBeTruthy();
+  });
+
+  it("chart tab: Satellite Chart (Upagrahas) shows summary cards, charts, table, and conjunctions", async () => {
+    const details = {
+      bala: {
+        shadbala: [
+          { planet: "Sun", sthana: 160, dig: 30, kala: 100, cheshta: 40, naisargika: 60, drik: 33, total: 423, rupas: 7.05, required: 390, required_rupas: 6.5, ratio: 1.08, rank: 1, strong: true },
+          { planet: "Moon", sthana: 170, dig: 40, kala: 120, cheshta: 50, naisargika: 51.43, drik: 9, total: 440.4, rupas: 7.34, required: 360, required_rupas: 6, ratio: 1.22, rank: 2, strong: true },
+        ],
+      },
+      upagraha: {
+        is_day: false,
+        vara: "Somavara",
+        sunrise: "19:30",
+        sunset: "05:24",
+        upagrahas: [
+          {
+            name: "Dhuma",
+            category: "Aprakasha",
+            meaning: "Fiery obstacles, heat, sharp hurdles.",
+            sign: "Scorpio",
+            sign_index: 8,
+            from_lagna: 8,
+            from_moon: 12,
+            degree_in_sign: "7°36′48″",
+            nakshatra: "Anuradha",
+            pada: 2,
+            formula: "Sun + 133°20′",
+            nature: "challenging",
+            conjunctions: ["Jupiter"],
+          },
+          {
+            name: "Gulika",
+            category: "Kalavela",
+            meaning: "Saturn's son (mandi-suta).",
+            sign: "Capricorn",
+            sign_index: 10,
+            from_lagna: 10,
+            from_moon: 2,
+            degree_in_sign: "16°05′07″",
+            nakshatra: "Shravana",
+            pada: 2,
+            formula: "Saturn part start · 20:44",
+            nature: "challenging",
+            conjunctions: [],
+          },
+          {
+            name: "Mandi",
+            category: "Kalavela",
+            sign: "Capricorn",
+            sign_index: 10,
+            from_lagna: 10,
+            from_moon: 2,
+            degree_in_sign: "27°49′16″",
+            nakshatra: "Dhanishta",
+            pada: 2,
+            formula: "Saturn part mid · 21:22",
+            nature: "favorable",
+            conjunctions: [],
+          },
+        ],
+      },
+    };
+    await renderWithProviders(<ChartTab chart={chart as unknown as Chart} chartDetails={details} now={now} />);
+    await fireEvent.press(screen.getByTestId("chart-view-upagraha"));
+
+    expect(await screen.findByTestId("upagraha-section")).toBeTruthy();
+    expect(screen.getByText(/11 classical BPHS Upagrahas/)).toBeTruthy();
+    expect(screen.getByText("Birth Span / Vara")).toBeTruthy();
+    expect(screen.getByText("Nighttime (Ratrimana)")).toBeTruthy();
+    expect(screen.getByText("Somavara · 19:30–05:24")).toBeTruthy();
+    expect(screen.getByText("Gulika (Saturn start)")).toBeTruthy();
+    expect(screen.getByText("Mandi (Saturn mid)")).toBeTruthy();
+    expect(screen.getByText("Dhuma (Smoke)")).toBeTruthy();
+
+    expect(screen.getByTestId("upagraha-chart-style-north")).toBeTruthy();
+    expect(screen.getByText("Upagraha Chart (3 Satellites)")).toBeTruthy();
+    expect(screen.getByText("Natal D1 + Upagraha Overlay")).toBeTruthy();
+    expect(screen.getByTestId("chart-upagraha-only")).toBeTruthy();
+    expect(screen.getByTestId("chart-upagraha-overlay")).toBeTruthy();
+    expect(screen.getByTestId("upagraha-table")).toBeTruthy();
+    expect(screen.getByText("Marks sensitivity, persistence, and longevity checkpoints.")).toBeTruthy();
+    expect(screen.getByText("Favorable")).toBeTruthy();
+    expect(screen.getAllByText("Challenging").length).toBe(2);
+    expect(screen.getByTestId("upagraha-conjunctions")).toBeTruthy();
+    expect(screen.getByText("Natal Planet Conjunctions with Upagrahas")).toBeTruthy();
   });
 
   it("dasha tab expands level-4 Sookshmadasha and match view shows parihara cancellations", async () => {

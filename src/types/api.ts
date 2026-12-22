@@ -251,6 +251,10 @@ export type DailyTransit = {
   planet: string;
   sign: string;
   nakshatra: string;
+  pada?: number;
+  degree_in_sign?: string;
+  degree?: string;
+  retrograde?: boolean;
   house_from_moon: number;
   house_from_lagna?: number;
   good: boolean;

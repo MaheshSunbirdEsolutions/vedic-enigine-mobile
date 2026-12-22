@@ -1043,6 +1043,12 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
   const bhagyank = toDigit(kd.destiny_number ?? dest.number ?? 1);
   const namank = toDigit(kd.name_number ?? na.chaldean_number ?? 1);
   const chaldeanCompound = Number(kd.name_compound ?? na.chaldean_compound ?? 0);
+  const rawPlaces = typeof apt.places === "string" ? apt.places : undefined;
+  const rawTimes = typeof apt.times === "string" ? apt.times : undefined;
+  const rawHealth = typeof hc.health === "string" ? hc.health : undefined;
+  const rawCareer = typeof hc.career === "string" ? hc.career : undefined;
+  const rawDestinyCareer = typeof hc.destiny_career === "string" ? hc.destiny_career : undefined;
+
   return {
     lang,
     keyDetails: {
@@ -1057,6 +1063,7 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       pythagoreanCompound: Number(na.pythagorean_compound ?? 0),
       rulingPlanet: String(kd.ruling_planet ?? rad.planet ?? ""),
       destinyPlanet: String(kd.destiny_planet ?? dest.planet ?? ""),
+      namePlanet: String(kd.name_planet ?? na.planet ?? ""),
       friendlyNumbers: Array.isArray(kd.friendly_numbers) ? kd.friendly_numbers : [],
       neutralNumbers: Array.isArray(kd.neutral_numbers) ? kd.neutral_numbers : [],
       enemyNumbers: Array.isArray(kd.enemy_numbers) ? kd.enemy_numbers : [],
@@ -1064,10 +1071,11 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       avoidColors: splitArr(kd.avoid_colors),
       luckyDays: splitArr(kd.lucky_days),
       luckyDates: Array.isArray(kd.lucky_dates) ? kd.lucky_dates : [],
-      luckyGem: String(kd.lucky_gem ?? "—"),
-      luckyMetal: String(kd.lucky_metal ?? "—"),
+      luckyGem: String(kd.lucky_gem ?? fr.gem ?? "—"),
+      luckyMetal: String(kd.lucky_metal ?? fr.metal ?? "—"),
       luckyDirection: String(kd.direction ?? apt.direction ?? "—"),
       deity: String(kd.deity ?? fr.deity ?? "—"),
+      mantra: String(kd.mantra ?? fr.mantra ?? "—"),
     },
     radical: {
       number: mulank,
@@ -1082,6 +1090,8 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       dateCompound: bhagyank,
       planet: String(dest.planet ?? kd.destiny_planet ?? ""),
       summary: String(dest.summary ?? dest.synergy_with_radical ?? ""),
+      synergyWithRadical: typeof dest.synergy_with_radical === "string" ? dest.synergy_with_radical : undefined,
+      points: Array.isArray(dest.points) ? dest.points : [],
       mulankSynergy: String(dest.compatibility?.label ?? ""),
       mulankSynergyTone: toTone(dest.compatibility?.code),
     },
@@ -1105,29 +1115,39 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       verdictWithDestinyTone: toTone(na.vs_destiny?.code),
       overallTone: toTone(na.vs_radical?.code),
       guidance: String(na.verdict ?? na.summary ?? ""),
+      summary: typeof na.summary === "string" && na.summary !== na.verdict ? na.summary : undefined,
     },
     auspiciousPlaceTime: {
       directions: String(apt.direction ?? kd.direction ?? "—"),
+      destinyDirection: typeof apt.destiny_direction === "string" ? apt.destiny_direction : undefined,
       places: splitArr(apt.places),
+      placesText: rawPlaces,
       bestTimeOfDay: String(apt.times ?? "—"),
+      timesText: rawTimes,
       luckyDates: Array.isArray(apt.lucky_dates) ? apt.lucky_dates : [],
       favourableDays: splitArr(apt.lucky_days),
       favourableMonths: splitArr(apt.favourable_months),
     },
     healthCareer: {
       healthRisks: splitArr(hc.health),
-      healthAdvice: splitArr(hc.destiny_career),
+      healthAdvice: Array.isArray(hc.health_advice) ? hc.health_advice : [],
       careerFields: splitArr(hc.career),
       workStyle: String(hc.destiny_career ?? rad.summary ?? ""),
+      healthText: rawHealth,
+      careerText: rawCareer,
+      destinyCareerText: rawDestinyCareer && rawDestinyCareer !== rawCareer ? rawDestinyCareer : undefined,
     },
     fastsRemedies: {
       fastDay: String(fr.fast ?? "—"),
       fastPractice: String(fr.fast ?? ""),
       deity: String(fr.deity ?? kd.deity ?? "—"),
       mantra: String(fr.mantra ?? kd.mantra ?? "—"),
-      charities: Array.isArray(fr.remedies) ? fr.remedies : [],
+      gem: String(fr.gem ?? kd.lucky_gem ?? "—"),
+      metal: String(fr.metal ?? kd.lucky_metal ?? "—"),
+      charities: Array.isArray(fr.charities) ? fr.charities : [],
       remedies: Array.isArray(fr.remedies) ? fr.remedies : [],
     },
+    source: typeof raw.source === "string" ? raw.source : undefined,
   };
 }
 
@@ -1147,6 +1167,9 @@ export function NumerologyReport({
   const r = useMemo(() => normalizeNumerologyPayload(rawR, lang), [rawR, lang]);
   const kd = r.keyDetails;
   const na = r.nameAnalysis;
+  const apt = r.auspiciousPlaceTime;
+  const hc = r.healthCareer;
+  const fr = r.fastsRemedies;
   const show = (sec: NumSection) => section === "all" || section === sec;
   return (
     <View testID="numerology-report">
@@ -1167,29 +1190,35 @@ export function NumerologyReport({
         ]}
       />
       <StatRow>
-        <Stat label={t("num_mulank")} value={`${kd.mulank} · ${T(kd.rulingPlanet)}`} />
-        <Stat label={t("num_bhagyank")} value={`${kd.bhagyank} · ${T(kd.destinyPlanet)}`} />
-        <Stat label={t("num_namank")} value={`${kd.namank} (${kd.chaldeanCompound})`} />
+        <Stat label={t("num_mulank")} value={`${kd.mulank} · ${kd.rulingPlanet}`} />
+        <Stat label={t("num_bhagyank")} value={`${kd.bhagyank} · ${kd.destinyPlanet}`} />
+        <Stat label={t("num_namank")} value={`${kd.namank} (${kd.chaldeanCompound})`}>
+          {kd.namePlanet ? <Text variant="small">{kd.namePlanet}</Text> : null}
+        </Stat>
+        <Stat label={t("num_lucky_dates")} value={kd.luckyDates.join(", ") || "—"}>
+          <Text variant="small">{kd.luckyDirection}</Text>
+        </Stat>
       </StatRow>
 
       {show("key") && (
         <>
           <H2>{t("num_key_details")}</H2>
           <Block tone="accent" title={`${kd.name} · ${kd.dob}`}>
-            <LabelLine label={t("place")}>{kd.place}</LabelLine>
-            <LabelLine label={t("num_ruling_planet")}>{T(kd.rulingPlanet)}</LabelLine>
-            <LabelLine label={t("num_destiny_planet")}>{T(kd.destinyPlanet)}</LabelLine>
-            <LabelLine label={t("num_friendly")}>{kd.friendlyNumbers.join(", ")}</LabelLine>
-            <LabelLine label={t("num_neutral")}>{kd.neutralNumbers.join(", ")}</LabelLine>
-            <LabelLine label={t("num_enemy")}>{kd.enemyNumbers.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_colors")}>{kd.luckyColors.join(", ")}</LabelLine>
-            <LabelLine label={t("num_avoid_colors")}>{kd.avoidColors.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_days")}>{kd.luckyDays.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_dates")}>{kd.luckyDates.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_gem")}>{kd.luckyGem}</LabelLine>
-            <LabelLine label={t("num_lucky_metal")}>{kd.luckyMetal}</LabelLine>
+            {kd.place && kd.place !== "—" ? <LabelLine label={t("place")}>{kd.place}</LabelLine> : null}
+            <LabelLine label={t("num_ruling_planet")}>{kd.rulingPlanet}</LabelLine>
+            <LabelLine label={t("num_destiny_planet")}>{kd.destinyPlanet}</LabelLine>
             <LabelLine label={t("num_direction")}>{kd.luckyDirection}</LabelLine>
+            <LabelLine label={t("num_friendly")}>{kd.friendlyNumbers.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_neutral")}>{kd.neutralNumbers.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_enemy")}>{kd.enemyNumbers.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_lucky_days")}>{kd.luckyDays.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_lucky_colors")}>{kd.luckyColors.join(", ") || "—"}</LabelLine>
+            {kd.avoidColors.length > 0 ? <LabelLine label={t("num_avoid_colors")}>{kd.avoidColors.join(", ")}</LabelLine> : null}
+            <LabelLine label={t("num_lucky_gem")}>
+              {`${kd.luckyGem}${kd.luckyMetal && kd.luckyMetal !== "—" ? ` · ${kd.luckyMetal}` : ""}`}
+            </LabelLine>
             <LabelLine label={t("num_deity")}>{kd.deity}</LabelLine>
+            {kd.mantra && kd.mantra !== "—" ? <LabelLine label={t("num_mantra")}>{kd.mantra}</LabelLine> : null}
           </Block>
         </>
       )}
@@ -1198,18 +1227,18 @@ export function NumerologyReport({
         <>
           <H2>{t("num_radical")}</H2>
           <Block
-            tone="accent"
-            title={`${t("num_mulank")}: ${r.radical.number}`}
-            right={<Chip tone="accent" label={T(r.radical.planet)} />}
+            tone="good"
+            title={`${t("num_ruling_planet")}: ${r.radical.planet} · ${t("num_mulank")} ${r.radical.number}`}
+            right={<Chip tone="accent" label={r.radical.planet} />}
           >
-            <Chips>
-              <Chip tone="neutral" label={`${t("num_compound")}: ${r.radical.dayCompound} → ${r.radical.number}`} />
-            </Chips>
             <P>{r.radical.summary}</P>
-            <H3>{t("num_strengths")}</H3>
             <Bullets items={r.radical.strengths} />
-            <H3>{t("num_cautions")}</H3>
-            <Bullets items={r.radical.cautions} />
+            {r.radical.cautions.length > 0 && (
+              <>
+                <H3>{t("num_cautions")}</H3>
+                <Bullets items={r.radical.cautions} />
+              </>
+            )}
           </Block>
         </>
       )}
@@ -1218,15 +1247,13 @@ export function NumerologyReport({
         <>
           <H2>{t("num_destiny")}</H2>
           <Block
-            tone="accent"
-            title={`${t("num_bhagyank")}: ${r.destiny.number}`}
-            right={<Chip tone="accent" label={T(r.destiny.planet)} />}
+            tone={r.destiny.mulankSynergyTone === "good" ? "good" : r.destiny.mulankSynergyTone}
+            title={`${t("num_bhagyank")} ${r.destiny.number} (${r.destiny.planet})`}
+            right={r.destiny.mulankSynergy ? <Chip tone={r.destiny.mulankSynergyTone} label={r.destiny.mulankSynergy} /> : undefined}
           >
-            <Chips>
-              <Chip tone="neutral" label={`${t("num_compound")}: ${r.destiny.dateCompound} → ${r.destiny.number}`} />
-              <Chip tone={r.destiny.mulankSynergyTone} label={`${t("num_synergy_radical")}: ${r.destiny.mulankSynergy}`} />
-            </Chips>
             <P>{r.destiny.summary}</P>
+            {r.destiny.synergyWithRadical ? <Note>{r.destiny.synergyWithRadical}</Note> : null}
+            {r.destiny.points && r.destiny.points.length > 0 ? <Bullets items={r.destiny.points} /> : null}
           </Block>
         </>
       )}
@@ -1236,9 +1263,30 @@ export function NumerologyReport({
           <H2>{t("num_name")}</H2>
           <Block
             tone={na.overallTone}
-            title={`${t("num_namank")}: ${na.chaldeanSingle} (${na.chaldeanCompound})`}
+            title={`${na.name} · ${na.chaldeanSingle} (${na.chaldeanCompound})`}
             right={<Chip tone="accent" label={na.planet} />}
           >
+            <StatRow>
+              <Stat label={t("num_chaldean_sys")} value={String(na.chaldeanSingle)}>
+                <Text variant="small">{`${t("num_compound_total")}: ${na.chaldeanCompound}`}</Text>
+              </Stat>
+              <Stat label={t("num_pythagorean_sys")} value={String(na.pythagoreanSingle)}>
+                <Text variant="small">{`${t("num_compound_total")}: ${na.pythagoreanCompound}`}</Text>
+              </Stat>
+            </StatRow>
+            <Chips>
+              <Chip tone={na.verdictWithRadicalTone} label={`${t("num_synergy_radical")}: ${na.verdictWithRadical}`} />
+              <Chip tone={na.verdictWithDestinyTone} label={`${t("num_synergy_destiny")}: ${na.verdictWithDestiny}`} />
+            </Chips>
+            <P>{na.guidance}</P>
+            {na.summary ? <Note>{na.summary}</Note> : null}
+            {na.breakdown.length > 0 && (
+              <Chips>
+                {na.breakdown.map((lv, i) => (
+                  <Chip key={`${lv.char}-${i}`} tone="neutral" label={`${lv.char} = ${lv.chaldean}`} />
+                ))}
+              </Chips>
+            )}
             <TextField
               testID="numerology-name-input"
               label={t("num_test_name")}
@@ -1247,25 +1295,6 @@ export function NumerologyReport({
               placeholder="Mahesh"
               autoCapitalize="words"
             />
-            <Chips>
-              <Chip tone="accent" label={`${t("num_chaldean")}: ${na.chaldeanCompound} → ${na.chaldeanSingle}`} />
-              <Chip tone="neutral" label={`${t("num_pythagorean")}: ${na.pythagoreanCompound} → ${na.pythagoreanSingle}`} />
-            </Chips>
-            <Chips>
-              <Chip tone={na.verdictWithRadicalTone} label={`${t("num_synergy_radical")}: ${na.verdictWithRadical}`} />
-              <Chip tone={na.verdictWithDestinyTone} label={`${t("num_synergy_destiny")}: ${na.verdictWithDestiny}`} />
-            </Chips>
-            <P>{na.guidance}</P>
-            {na.breakdown.length > 0 && (
-              <>
-                <H3>{t("num_letter_breakdown")}</H3>
-                <Chips>
-                  {na.breakdown.map((lv, i) => (
-                    <Chip key={`${lv.char}-${i}`} tone="neutral" label={`${lv.char} = ${lv.chaldean}`} />
-                  ))}
-                </Chips>
-              </>
-            )}
           </Block>
         </>
       )}
@@ -1273,15 +1302,23 @@ export function NumerologyReport({
       {show("place_time") && (
         <>
           <H2>{t("num_place_time")}</H2>
-          <Block tone="good" title={t("num_place_time")}>
-            <LabelLine label={t("num_direction")}>{r.auspiciousPlaceTime.directions}</LabelLine>
-            <LabelLine label={t("num_best_time")}>{r.auspiciousPlaceTime.bestTimeOfDay}</LabelLine>
-            <LabelLine label={t("num_lucky_dates")}>{r.auspiciousPlaceTime.luckyDates.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_days")}>{r.auspiciousPlaceTime.favourableDays.join(", ")}</LabelLine>
-            <H3>{t("num_months")}</H3>
-            <Bullets items={r.auspiciousPlaceTime.favourableMonths} />
-            <H3>{t("num_places")}</H3>
-            <Bullets items={r.auspiciousPlaceTime.places} />
+          <Block tone="accent" title={`${t("num_places_head")} · ${apt.directions}`}>
+            {apt.placesText ? <P>{apt.placesText}</P> : <Bullets items={apt.places} />}
+            <Note>
+              {`${t("num_direction")}: ${apt.directions}${apt.destinyDirection ? ` (${t("num_bhagyank")}: ${apt.destinyDirection})` : ""}`}
+            </Note>
+          </Block>
+          <Block tone="accent" title={t("num_times_head")}>
+            <P>{apt.timesText || apt.bestTimeOfDay}</P>
+            <Note>
+              {`${t("num_lucky_days")}: ${apt.favourableDays.join(", ")} · ${t("num_lucky_dates")}: ${apt.luckyDates.join(", ")}`}
+            </Note>
+            {apt.favourableMonths.length > 0 && (
+              <>
+                <H3>{t("num_months")}</H3>
+                <Bullets items={apt.favourableMonths} />
+              </>
+            )}
           </Block>
         </>
       )}
@@ -1289,14 +1326,19 @@ export function NumerologyReport({
       {show("health_career") && (
         <>
           <H2>{t("num_health_career")}</H2>
-          <Block tone="neutral" title={t("num_health_career")}>
-            <LabelLine label={t("num_work_style")}>{r.healthCareer.workStyle}</LabelLine>
-            <H3>{t("num_health_watch")}</H3>
-            <Bullets items={r.healthCareer.healthRisks} />
-            <H3>{t("num_health_tips")}</H3>
-            <Bullets items={r.healthCareer.healthAdvice} />
-            <H3>{t("num_careers")}</H3>
-            <Bullets items={r.healthCareer.careerFields} />
+          <Block tone="accent" title={t("num_health_head")}>
+            {hc.healthText ? <P>{hc.healthText}</P> : <Bullets items={hc.healthRisks} />}
+            {hc.healthAdvice.length > 0 && (
+              <>
+                <H3>{t("num_health_tips")}</H3>
+                <Bullets items={hc.healthAdvice} />
+              </>
+            )}
+          </Block>
+          <Block tone="accent" title={t("num_career_head")}>
+            {hc.careerText ? <P>{hc.careerText}</P> : <Bullets items={hc.careerFields} />}
+            {hc.destinyCareerText ? <Note>{`${t("num_bhagyank")}: ${hc.destinyCareerText}`}</Note> : null}
+            {!hc.careerText && hc.workStyle ? <LabelLine label={t("num_work_style")}>{hc.workStyle}</LabelLine> : null}
             <Note>{t("health_disclaimer")}</Note>
           </Block>
         </>
@@ -1305,20 +1347,24 @@ export function NumerologyReport({
       {show("remedies") && (
         <>
           <H2>{t("num_fasts_remedies")}</H2>
-          <Block tone="good" title={t("num_fasts_remedies")}>
-            <Chips>
-              <Chip tone="accent" label={`${t("num_fast_day")}: ${r.fastsRemedies.fastDay}`} />
-              <Chip tone="neutral" label={r.fastsRemedies.deity} />
-            </Chips>
-            <LabelLine label={t("num_mantra")}>{r.fastsRemedies.mantra}</LabelLine>
-            <P>{r.fastsRemedies.fastPractice}</P>
-            <H3>{t("num_charity")}</H3>
-            <Bullets items={r.fastsRemedies.charities} />
-            <H3>{t("num_remedy_list")}</H3>
-            <Bullets items={r.fastsRemedies.remedies} />
+          <Block tone="good" title={t("num_recommended_fast")}>
+            <P>{fr.fastPractice || fr.fastDay}</P>
+            <LabelLine label={t("num_deity")}>{fr.deity}</LabelLine>
+            <LabelLine label={t("num_mantra")}>{fr.mantra}</LabelLine>
+            <LabelLine label={t("num_lucky_gem")}>{fr.gem ?? kd.luckyGem}</LabelLine>
+            <LabelLine label={t("num_lucky_metal")}>{fr.metal ?? kd.luckyMetal}</LabelLine>
+            {fr.charities.length > 0 && (
+              <>
+                <H3>{t("num_charity")}</H3>
+                <Bullets items={fr.charities} />
+              </>
+            )}
+            <H3>{t("num_remedies_head")}</H3>
+            <Bullets items={fr.remedies} />
           </Block>
         </>
       )}
+      <Note>{r.source || t("num_source_note")}</Note>
     </View>
   );
 }
@@ -1966,86 +2012,326 @@ export function IshtDevataReport({ r: apiR, chart }: { r?: Json; chart?: Chart }
 }
 
 // ---------- Health Index ----------
-function normalizeHealthPayload(raw: HealthIndexResult | Json, lang: "en" | "hi"): HealthIndexResult {
-  if ("score" in raw && "grade" in raw) return raw as HealthIndexResult;
-  const score = Number(raw.overall_score ?? 70);
-  const tridosha = (raw.tridosha ?? {}) as Json;
-  const toTone = (st?: string, sc = 70) =>
-    st === "strong" || st === "good" || sc >= 70 ? "good" : st === "weak" || st === "afflicted" || sc < 50 ? "bad" : "mixed";
-  const pillars = Array.isArray(raw.pillars)
-    ? (raw.pillars as Json[]).map((p) => {
+type NormalizedHealthPillar = {
+  id: string;
+  label: string;
+  score: number;
+  weight?: number;
+  tone: "good" | "mixed" | "bad";
+  detail: string;
+};
+
+type NormalizedHealthWatchRow = {
+  point: string;
+  nakshatra: string;
+  parts: string;
+  watch: string;
+};
+
+type NormalizedHealthData = {
+  score: number;
+  grade: string;
+  tone: "good" | "mixed" | "bad";
+  prakriti: string;
+  vata?: number;
+  pitta?: number;
+  kapha?: number;
+  balanceNote: string;
+  lagnaSign: string;
+  lagnaDetail: string;
+  supportivePlanet: string;
+  supportiveDetail: string;
+  runningDashaTitle: string;
+  dashaNote: string;
+  pillars: NormalizedHealthPillar[];
+  sensitiveIndicators: string[];
+  nakshatraWatch: NormalizedHealthWatchRow[];
+  dailyHabits: string[];
+};
+
+const SIGN_LORD_SHORT: Record<string, string> = {
+  Aries: "Mars", Taurus: "Venus", Gemini: "Mercury", Cancer: "Moon",
+  Leo: "Sun", Virgo: "Mercury", Libra: "Venus", Scorpio: "Mars",
+  Sagittarius: "Jupiter", Capricorn: "Saturn", Aquarius: "Saturn", Pisces: "Jupiter",
+};
+
+function normalizeHealthPayload(raw: HealthIndexResult | Json, lang: "en" | "hi", chart?: Chart): NormalizedHealthData {
+  const isLocal = "score" in raw && "grade" in raw;
+  const r = raw as Json;
+  const toTone = (st?: string, sc = 70): "good" | "mixed" | "bad" =>
+    st === "strong" || st === "good" || sc >= 72 ? "good" : st === "weak" || st === "afflicted" || sc < 55 ? "bad" : "mixed";
+
+  const score = isLocal ? Number((raw as HealthIndexResult).score) : Number(r.overall_score ?? 70);
+  const grade = isLocal
+    ? String((raw as HealthIndexResult).grade)
+    : String(lang === "hi" ? (r.tier_label_hi ?? r.tier_label ?? r.tier ?? "Good") : (r.tier_label ?? r.tier ?? "Good"));
+  const tone = isLocal
+    ? (raw as HealthIndexResult).tone
+    : toTone(r.tier_chip, score);
+
+  const tridosha = (r.tridosha ?? {}) as Json;
+  const prakriti = isLocal
+    ? String((raw as HealthIndexResult).prakriti)
+    : String(tridosha.dominant ?? r.prakriti ?? "—");
+  const vata = typeof tridosha.vata === "number" ? Math.round(tridosha.vata) : undefined;
+  const pitta = typeof tridosha.pitta === "number" ? Math.round(tridosha.pitta) : undefined;
+  const kapha = typeof tridosha.kapha === "number" ? Math.round(tridosha.kapha) : undefined;
+  const defaultDoshaTip = (dom: string): string => {
+    const d = dom.toLowerCase();
+    if (d.includes("pitta") || d.includes("पित्त")) {
+      return lang === "hi"
+        ? "पर्याप्त जल पिएं, शीतल फल व हरी सब्ज़ियाँ लें तथा दोपहर की तेज़ गर्मी व अधिक मिर्च-मसाले से बचें।"
+        : "Stay hydrated, favour cooling fruits/greens and avoid excessive midday heat or spicy excess.";
+    }
+    if (d.includes("vata") || d.includes("वात")) {
+      return lang === "hi"
+        ? "गर्म, सुपाच्य व नियमित भोजन लें, पर्याप्त विश्राम करें और शरीर की नमी व जोड़ों की सुरक्षा रखें।"
+        : "Favour warm, grounding meals on a regular schedule, gentle routines, and adequate rest to calm Vata.";
+    }
+    if (d.includes("kapha") || d.includes("कफ")) {
+      return lang === "hi"
+        ? "हल्का व सुपाच्य आहार लें, नियमित व्यायाम करें और प्रातः सक्रिय दिनचर्या अपनाएं।"
+        : "Favour light, warming foods, daily physical activity, and an energetic morning routine to balance Kapha.";
+    }
+    return "";
+  };
+
+  const rawBalanceNote = String(
+    lang === "hi"
+      ? (tridosha.balance_note_hi ?? tridosha.balance_note ?? r.summary ?? "")
+      : (tridosha.balance_note ?? r.summary ?? ""),
+  ).trim();
+  const balanceNote = rawBalanceNote || defaultDoshaTip(prakriti);
+
+  const lagnaSign = String(r.lagna?.sign ?? r.lagna_sign ?? chart?.lagna?.sign ?? "—");
+  const lagnaLord = String(r.lagna?.lord ?? r.lagna_lord ?? SIGN_LORD_SHORT[lagnaSign] ?? "");
+  const h1Sav = r.lagna?.sav ?? r.h1_sav;
+  const lagnaDetail = [
+    lagnaLord ? `${lang === "hi" ? "स्वामी" : "Lord"}: ${lagnaLord}` : "",
+    h1Sav != null ? `SAV ${h1Sav}` : "",
+  ].filter(Boolean).join(" · ");
+
+  const supportivePlanet = String(
+    r.most_supportive_planet ?? r.strongest_planet ?? r.supportive_planet ?? r.supportive?.planet ?? "",
+  );
+  const supportiveDetail = String(r.most_supportive_note ?? r.supportive?.note ?? "");
+
+  const FALLBACK_PILLAR_META: { en: string; hi: string; weight: number }[] = [
+    { en: "Physical Vitality (Lagna)", hi: "शारीरिक जीवनी शक्ति (लग्न)", weight: 25 },
+    { en: "Immunity & Prana (Sun)", hi: "प्रतिरक्षा और प्राण (सूर्य)", weight: 20 },
+    { en: "Mental Resilience (Moon)", hi: "मानसिक लचीलापन (चन्द्र)", weight: 15 },
+    { en: "Disease Resistance (6th House)", hi: "रोग प्रतिरोध (षष्ठ भाव)", weight: 15 },
+    { en: "Longevity Shield (8th & Saturn)", hi: "दीर्घायु कवच (अष्टम व शनि)", weight: 15 },
+    { en: "Shashtamsa (D6) Constitution", hi: "षष्टांश (D6) संविधान", weight: 10 },
+  ];
+
+  const parseWeight = (rawW: unknown, idx: number, total: number): number | undefined => {
+    if (typeof rawW === "number" && Number.isFinite(rawW)) {
+      return rawW > 0 && rawW <= 1 ? Math.round(rawW * 100) : Math.round(rawW);
+    }
+    if (typeof rawW === "string") {
+      const cleaned = parseFloat(rawW.replace("%", "").trim());
+      if (Number.isFinite(cleaned)) {
+        return cleaned > 0 && cleaned <= 1 ? Math.round(cleaned * 100) : Math.round(cleaned);
+      }
+    }
+    return total === 6 ? FALLBACK_PILLAR_META[idx]?.weight : undefined;
+  };
+
+  const pillars: NormalizedHealthPillar[] = Array.isArray(r.pillars)
+    ? (r.pillars as Json[]).map((p, idx, arr) => {
         const sc = Number(p.score ?? 70);
         const mx = Number(p.max_score ?? 100);
         const pct = mx > 0 ? Math.round((sc / mx) * 100) : sc;
+        const rawWeight = p.weight ?? p.weight_pct ?? p.weightPct ?? p.percentage ?? p.pct;
+        const weight = parseWeight(rawWeight, idx, arr.length);
+        const fallbackMeta = arr.length === 6 ? FALLBACK_PILLAR_META[idx] : undefined;
+        const labelCandidate =
+          lang === "hi"
+            ? (p.name_hi ?? p.label_hi ?? p.title_hi ?? p.name ?? p.label ?? p.title ?? "")
+            : (p.name ?? p.label ?? p.title ?? "");
+        const label = String(labelCandidate).trim() || (fallbackMeta ? (lang === "hi" ? fallbackMeta.hi : fallbackMeta.en) : `Pillar ${idx + 1}`);
+        const detailCandidate =
+          lang === "hi"
+            ? (p.note_hi ?? p.detail_hi ?? p.subtitle_hi ?? p.description_hi ?? p.note ?? p.detail ?? p.subtitle ?? p.description ?? "")
+            : (p.note ?? p.detail ?? p.subtitle ?? p.description ?? "");
         return {
-          id: String(p.id ?? p.name ?? ""),
-          label: String(lang === "hi" ? (p.name_hi ?? p.name ?? "") : (p.name ?? "")),
+          id: String(p.id ?? p.key ?? p.name ?? p.label ?? p.title ?? idx),
+          label,
           score: pct,
-          tone: toTone(p.status, pct) as "good" | "mixed" | "bad",
-          detail: String(lang === "hi" ? (p.note_hi ?? p.note ?? "") : (p.note ?? "")),
+          weight,
+          tone: toTone(p.status ?? p.tone, pct),
+          detail: String(detailCandidate).trim(),
         };
       })
     : [];
-  const watchAreas = Array.isArray(raw.health_watch)
-    ? (raw.health_watch as Json[]).map((w) => (typeof w === "string" ? w : `${w.nakshatra ?? ""}: ${w.watch ?? w.parts ?? ""}`))
+
+  const dashaLabel = String(r.running_dasha ?? r.dasha_label ?? "");
+  const runningDashaTitle = dashaLabel
+    ? (lang === "hi" ? `वर्तमान दशा (${dashaLabel})` : `Running now (MD / AD / PD / SD) (${dashaLabel})`)
+    : (lang === "hi" ? "वर्तमान दशा (MD / AD / PD / SD)" : "Running now (MD / AD / PD / SD)");
+  const dashaNote = String(
+    lang === "hi"
+      ? (r.dasha_health_note_hi ?? r.dasha_health_note ?? "")
+      : (r.dasha_health_note ?? ""),
+  );
+
+  const rawIndicators = r.sensitive_indicators ?? r.risk_flags ?? r.afflictions ?? r.watchAreas;
+  const sensitiveIndicators: string[] = Array.isArray(rawIndicators)
+    ? (rawIndicators as Json[]).map((item) =>
+        typeof item === "string"
+          ? item
+          : String(lang === "hi" ? (item.text_hi ?? item.note_hi ?? item.text ?? item.note ?? item.label ?? "") : (item.text ?? item.note ?? item.label ?? "")),
+      ).filter(Boolean)
     : [];
-  const dailyHabits = Array.isArray(raw.daily_habits)
-    ? (raw.daily_habits as string[])
-    : raw.dasha_health_note
-      ? [String(raw.dasha_health_note)]
+
+  const nakshatraWatch: NormalizedHealthWatchRow[] = Array.isArray(r.health_watch)
+    ? (r.health_watch as Json[]).map((w) => {
+        if (typeof w === "string") {
+          return { point: "—", nakshatra: "—", parts: "—", watch: w };
+        }
+        return {
+          point: String(w.point ?? w.planet ?? w.label ?? "—"),
+          nakshatra: String(w.nakshatra ?? "—"),
+          parts: String(lang === "hi" ? (w.parts_hi ?? w.body_parts ?? w.parts ?? "—") : (w.body_parts ?? w.parts ?? "—")),
+          watch: String(lang === "hi" ? (w.watch_hi ?? w.watch ?? w.tendencies ?? "—") : (w.watch ?? w.tendencies ?? "—")),
+        };
+      })
+    : [];
+
+  const dailyHabits = Array.isArray(r.daily_habits)
+    ? (r.daily_habits as string[])
+    : Array.isArray(r.dailyHabits)
+      ? (r.dailyHabits as string[])
       : [];
+
   return {
     score,
-    grade: String(lang === "hi" ? (raw.tier_label_hi ?? raw.tier_label ?? raw.tier ?? "Good") : (raw.tier_label ?? raw.tier ?? "Good")),
-    tone: toTone(raw.tier_chip, score) as "good" | "mixed" | "bad",
-    prakriti: String(tridosha.dominant ?? raw.prakriti ?? "—"),
-    summary: String(raw.dasha_health_note ?? tridosha.balance_note ?? ""),
+    grade,
+    tone,
+    prakriti,
+    vata,
+    pitta,
+    kapha,
+    balanceNote,
+    lagnaSign,
+    lagnaDetail,
+    supportivePlanet,
+    supportiveDetail,
+    runningDashaTitle,
+    dashaNote,
     pillars,
-    watchAreas,
+    sensitiveIndicators,
+    nakshatraWatch,
     dailyHabits,
   };
 }
 
-export function HealthIndexReport({ r: rawR }: { r: HealthIndexResult | Json }) {
-  const { t, lang } = useI18n();
-  const r = useMemo(() => normalizeHealthPayload(rawR, lang), [rawR, lang]);
+export function HealthIndexReport({ r: rawR, chart }: { r: HealthIndexResult | Json; chart?: Chart }) {
+  const { t, T, lang } = useI18n();
+  const r = useMemo(() => normalizeHealthPayload(rawR, lang, chart), [rawR, lang, chart]);
+  const hasDoshaPct = r.vata != null && r.pitta != null && r.kapha != null;
+  const prakritiSub = hasDoshaPct ? `V:${r.vata}% · P:${r.pitta}% · K:${r.kapha}%` : undefined;
+
   return (
     <View testID="health-index-report">
       <StatRow>
-        <Stat highlight label={t("health_vitality_score")} value={`${r.score}/100`} />
-        <Stat label={t("rating")} value={r.grade} />
-        <Stat label={t("health_prakriti")} value={r.prakriti} />
+        <Stat highlight label={lang === "hi" ? "समग्र स्वास्थ्य सूचकांक" : "Overall Health Index"} value={`${r.score}/100`}>
+          <Chip tone={r.tone} label={r.grade} />
+        </Stat>
+        <Stat label={t("lagna")} value={r.lagnaSign !== "—" ? T(r.lagnaSign) : "—"}>
+          {r.lagnaDetail ? <Note>{r.lagnaDetail}</Note> : null}
+        </Stat>
+        {r.supportivePlanet ? (
+          <Stat label={lang === "hi" ? "सर्वाधिक सहायक ग्रह" : "Most supportive planets"} value={T(r.supportivePlanet)}>
+            {r.supportiveDetail ? <Note>{r.supportiveDetail}</Note> : null}
+          </Stat>
+        ) : null}
+        <Stat label={lang === "hi" ? "आयुर्वेदिक प्रकृति" : "Ayurvedic Prakruti"} value={r.prakriti}>
+          {prakritiSub ? <Note>{prakritiSub}</Note> : null}
+        </Stat>
       </StatRow>
 
-      <H2>{t("health_score_card")}</H2>
-      <Block tone={r.tone} title={`${t("health_vitality_score")}: ${r.score}/100`} right={<Chip tone={r.tone} label={r.grade} />}>
-        <ScoreBar ratio={r.score / 100} tone={r.tone} />
-        <P>{r.summary}</P>
+      <H2>{lang === "hi" ? "प्रतिरक्षा और जीवनी शक्ति स्कोर (6 स्तंभ)" : "Immunity & Vitality Score Breakdown (6 Pillars)"}</H2>
+      {r.pillars.map((pItem) => {
+        const badgeLabel = pItem.weight != null ? `${pItem.score} / 100 (${pItem.weight}%)` : `${pItem.score} / 100`;
+        return (
+          <Block
+            key={pItem.id || pItem.label}
+            tone={pItem.tone}
+            title={pItem.label}
+            right={<Chip tone={pItem.tone} label={badgeLabel} />}
+          >
+            <ScoreBar ratio={pItem.score / 100} tone={pItem.tone} />
+            {pItem.detail ? <Note>{pItem.detail}</Note> : null}
+          </Block>
+        );
+      })}
+
+      <Block tone="mixed" title={lang === "hi" ? `आयुर्वेदिक त्रिदोष संतुलन — ${r.prakriti}` : `Ayurvedic Tridosha Balance — ${r.prakriti}`}>
+        {hasDoshaPct ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+            <Chip tone="neutral" label={`Vata: ${r.vata}%`} />
+            <Chip tone="mixed" label={`Pitta: ${r.pitta}%`} />
+            <Chip tone="good" label={`Kapha: ${r.kapha}%`} />
+          </View>
+        ) : null}
+        {r.balanceNote ? <P>{r.balanceNote}</P> : null}
       </Block>
 
-      <H2>{t("health_pillars")}</H2>
-      {r.pillars.map((pItem) => (
-        <Block
-          key={pItem.id}
-          tone={pItem.tone}
-          title={pItem.label}
-          right={<Chip tone={pItem.tone} label={`${pItem.score}/100`} />}
-        >
-          <ScoreBar ratio={pItem.score / 100} tone={pItem.tone} />
-          <Note>{pItem.detail}</Note>
+      {r.dashaNote ? (
+        <Block tone="neutral" title={r.runningDashaTitle}>
+          <P>{r.dashaNote}</P>
         </Block>
-      ))}
+      ) : null}
 
-      <H2>{t("health_watch_areas")}</H2>
-      <Block tone="mixed" title={t("health_watch_areas")}>
-        <Bullets items={r.watchAreas} />
-      </Block>
+      {r.sensitiveIndicators.length > 0 ? (
+        <>
+          <H2>{lang === "hi" ? "संवेदनशील स्वास्थ्य संकेतक (भाव 1 / 6 / 8 / 12)" : "Sensitive Health Indicators (Houses 1 / 6 / 8 / 12)"}</H2>
+          {r.sensitiveIndicators.map((ind, idx) => (
+            <Block key={`${idx}-${ind.slice(0, 12)}`} tone="mixed" title={ind}>
+              {null}
+            </Block>
+          ))}
+        </>
+      ) : null}
 
-      <H2>{t("health_daily_habits")}</H2>
-      <Block tone="good" title={t("health_daily_habits")}>
-        <Bullets items={r.dailyHabits} />
-        <Note>{t("health_disclaimer")}</Note>
-      </Block>
+      {r.nakshatraWatch.length > 0 ? (
+        <>
+          <H2>{lang === "hi" ? "नक्षत्रों से स्वास्थ्य संकेत (शरीर के अंग व प्रवृत्तियाँ)" : "Health watch from nakshatras (body parts & tendencies)"}</H2>
+          <DataTable
+            rowKey={(row, i) => `${row.point}-${i}`}
+            scroll
+            columns={[
+              { key: "point", label: lang === "hi" ? "बिंदु" : "Point", width: 88, render: (row) => <Text variant="label">{row.point}</Text> },
+              { key: "nakshatra", label: lang === "hi" ? "नक्षत्र" : "Nakshatra", width: 120, render: (row) => <Text variant="small">{row.nakshatra}</Text> },
+              { key: "parts", label: lang === "hi" ? "शरीर के अंग" : "Body parts", width: 190, render: (row) => <Text variant="small">{row.parts}</Text> },
+              { key: "watch", label: lang === "hi" ? "ध्यान देने योग्य" : "Watch for", width: 220, render: (row) => <Text variant="small">{row.watch}</Text> },
+            ]}
+            rows={r.nakshatraWatch}
+          />
+          <Note>
+            {lang === "hi"
+              ? "केवल पारंपरिक संदर्भ — यह चिकित्सा निदान नहीं है। किसी भी स्वास्थ्य समस्या के लिए डॉक्टर से परामर्श लें। · R. P. Gaur, Nakshatra Jyotish, ch. 9 (pp. 184–196)"
+              : "Traditional correspondences only — not a diagnosis. See a doctor for any health concern. · R. P. Gaur, Nakshatra Jyotish, ch. 9 (pp. 184–196)"}
+          </Note>
+        </>
+      ) : null}
+
+      {r.dailyHabits.length > 0 ? (
+        <>
+          <H2>{t("health_daily_habits")}</H2>
+          <Block tone="good" title={t("health_daily_habits")}>
+            <Bullets items={r.dailyHabits} />
+          </Block>
+        </>
+      ) : null}
+
+      <Note>
+        {lang === "hi"
+          ? "अस्वीकरण: यह वैदिक स्वास्थ्य सूचकांक पारंपरिक ग्रह बल संकेतकों को दर्शाता है, यह चिकित्सा निदान नहीं है। चिकित्सा सलाह के लिए हमेशा योग्य चिकित्सक से परामर्श लें। · BPHS (Lagna, Roga/Ayus Bhava, Shad Bala, D6 Shashtamsa, SAV) & R. P. Gaur (Nakshatra health watch)"
+          : "Disclaimer: This Vedic Health Index reflects classical planetary strength indicators, not medical diagnosis. Always consult a qualified physician for medical advice. · BPHS (Lagna, Roga/Ayus Bhava, Shad Bala, D6 Shashtamsa, SAV) & R. P. Gaur (Nakshatra health watch)"}
+      </Note>
     </View>
   );
 }
