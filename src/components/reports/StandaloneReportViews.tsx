@@ -717,15 +717,26 @@ export function DoshaPariharaReport({ r: apiR, chart: directChart }: { r?: Json;
   const mangalReasons = apiManglik?.cancellations?.length ? apiManglik.cancellations : mangal.reasons;
   const ksReasons = apiKs?.cancellations?.length ? apiKs.cancellations : ks.reasons;
 
+  const statusLabel = (st: string) => {
+    if (lang !== "hi") return st.toUpperCase();
+    if (st === "cancelled") return "परिहार";
+    if (st === "active") return "सक्रिय";
+    if (st === "reduced") return "न्यून";
+    if (st === "none") return "नहीं";
+    return st;
+  };
+
   return (
     <View testID="dosha-parihara-report">
       <H2>{t("parihara_mangal")}</H2>
       <Block
         tone={apiManglik?.cancelled ? "good" : doshaStatusTone(mangal.status)}
         title={apiManglik?.cancelled ? `${mangal.summary} (${t("cancelled") || "Cancelled"})` : mangal.summary}
-        right={<Chip tone={apiManglik?.cancelled ? "good" : doshaStatusTone(mangal.status)} label={(apiManglik?.cancelled ? "cancelled" : mangal.status).toUpperCase()} />}
+        right={<Chip tone={apiManglik?.cancelled ? "good" : doshaStatusTone(mangal.status)} label={statusLabel(apiManglik?.cancelled ? "cancelled" : mangal.status)} />}
       >
-        <LabelLine label="Mars Position">{`${T(mangal.marsSign)} · H${mangal.fromLagnaHouse} (Lagna) · H${mangal.fromMoonHouse} (Moon) · H${mangal.fromVenusHouse} (Venus)`}</LabelLine>
+        <LabelLine label={lang === "hi" ? "मंगल की स्थिति" : "Mars Position"}>
+          {`${T(mangal.marsSign)} · H${mangal.fromLagnaHouse} (${t("lagna")}) · H${mangal.fromMoonHouse} (${T("Moon")}) · H${mangal.fromVenusHouse} (${T("Venus")})`}
+        </LabelLine>
         <Bullets items={mangalReasons} />
       </Block>
 
@@ -733,9 +744,9 @@ export function DoshaPariharaReport({ r: apiR, chart: directChart }: { r?: Json;
       <Block
         tone={apiKs?.cancelled ? "good" : doshaStatusTone(ks.status)}
         title={apiKs?.type ? `${apiKs.type}${apiKs.direction ? ` · ${apiKs.direction}` : ""}` : ks.summary}
-        right={<Chip tone={apiKs?.cancelled ? "good" : doshaStatusTone(ks.status)} label={(apiKs?.cancelled ? "cancelled" : ks.status).toUpperCase()} />}
+        right={<Chip tone={apiKs?.cancelled ? "good" : doshaStatusTone(ks.status)} label={statusLabel(apiKs?.cancelled ? "cancelled" : ks.status)} />}
       >
-        <LabelLine label="Rahu / Ketu Axis">{`H${ks.rahuHouse} / H${ks.ketuHouse}`}</LabelLine>
+        <LabelLine label={lang === "hi" ? "राहु / केतु अक्ष" : "Rahu / Ketu Axis"}>{`H${ks.rahuHouse} / H${ks.ketuHouse}`}</LabelLine>
         <Bullets items={ksReasons} />
       </Block>
 
