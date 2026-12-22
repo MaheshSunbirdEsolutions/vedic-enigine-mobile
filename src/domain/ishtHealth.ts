@@ -248,6 +248,7 @@ export type HealthPillar = {
   id: string;
   label: string;
   score: number; // 0..100
+  weight?: number;
   tone: "good" | "mixed" | "bad";
   detail: string;
 };
@@ -294,6 +295,9 @@ export function computeHealthIndex(
   const lagnaIdx = chart.lagna.sign_index - 1;
   const lagnaLord = SIGN_LORD_FULL[lagnaIdx];
   const lagnaLordPos = chart.planets[lagnaLord];
+  const sixthLord = SIGN_LORD_FULL[(lagnaIdx + 5) % 12];
+  const sixthLordPos = chart.planets[sixthLord];
+  const eighthLord = SIGN_LORD_FULL[(lagnaIdx + 7) % 12];
   const sun = chart.planets.Sun;
   const moon = chart.planets.Moon;
   const mars = chart.planets.Mars;
@@ -301,38 +305,58 @@ export function computeHealthIndex(
 
   const findPlanetBala = (name: string) => bala.planets.find((p) => p.planet === name);
   const savForHouse = (h: number) => av.sav[(lagnaIdx + h - 1) % 12] ?? 28;
-  const houseBalaScore = (h: number) => {
-    const hb = bala.houses.find((x) => x.house === h);
-    if (!hb) return 65;
-    return clampPct(45 + hb.totalRupas * 6);
-  };
+  const hb6 = bala.houses.find((x) => x.house === 6);
+  const h6Rupas = hb6 ? hb6.totalRupas : 6.5;
 
-  // Pillar 1: Lagna & Physical Constitution (H1 + Lagna Lord)
+  // Pillar 1: Physical Vitality (Lagna) — 25%
   const lagnaSav = savForHouse(1);
   const llRatio = findPlanetBala(lagnaLord)?.ratio ?? 1;
-  const p1 = clampPct((dignityScore(lagnaLordPos?.dignity ?? "neutral") + houseBalaScore(1) + lagnaSav * 2.1 + llRatio * 35) / 4);
+  const llDig = lagnaLordPos?.dignity ?? "neutral";
+  const p1 = clampPct(
+    dignityScore(llDig) * 0.45 + Math.min(100, llRatio * 50) * 0.30 + Math.min(100, lagnaSav * 2.2) * 0.25,
+  );
 
-  // Pillar 2: Prana Vitality (Sun)
+  // Pillar 2: Immunity & Prana (Sun) — 20%
   const sunRatio = findPlanetBala("Sun")?.ratio ?? 1;
-  const p2 = clampPct((dignityScore(sun.dignity) + clampPct(sunRatio * 68) + ( [1, 5, 9, 10, 11].includes(sun.house) ? 84 : 62 )) / 3);
+  const sunBav = av.bav?.Sun?.[sun.sign_index - 1] ?? 4;
+  const p2 = clampPct(
+    dignityScore(sun.dignity) * 0.4 + Math.min(100, sunRatio * 55) * 0.35 + Math.min(100, sunBav * 14) * 0.25,
+  );
 
-  // Pillar 3: Mental & Fluid Immunity (Moon + H4)
+  // Pillar 3: Mental Resilience (Moon) — 15%
   const moonRatio = findPlanetBala("Moon")?.ratio ?? 1;
-  const sadePenalty = sade?.now?.sade_sati ? -8 : sade?.now?.dhaiya ? -4 : 4;
-  const p3 = clampPct((dignityScore(moon.dignity) + clampPct(moonRatio * 68) + houseBalaScore(4)) / 3 + sadePenalty);
+  const sunMoonDiff = (moon.longitude - sun.longitude + 360) % 360;
+  const isWaxing = sunMoonDiff < 180;
+  const phaseLabel = lang === "hi" ? (isWaxing ? "शुक्ल" : "कृष्ण") : (isWaxing ? "Waxing" : "Waning");
+  const sadePenalty = sade?.now?.sade_sati ? -8 : sade?.now?.dhaiya ? -4 : 0;
+  const p3 = clampPct(
+    dignityScore(moon.dignity) * 0.35 + Math.min(100, moonRatio * 55) * 0.45 + (isWaxing ? 72 : 52) * 0.2 + sadePenalty,
+  );
 
-  // Pillar 4: Disease Resistance & Digestion (H6 + Mars + Jupiter)
-  const jupRatio = findPlanetBala("Jupiter")?.ratio ?? 1;
-  const marsDignity = dignityScore(mars.dignity);
+  // Pillar 4: Disease Resistance (6th House) — 15%
   const sav6 = savForHouse(6);
-  const p4 = clampPct((marsDignity + clampPct(jupRatio * 68) + sav6 * 2.2) / 3);
+  const p4 = clampPct(
+    dignityScore(sixthLordPos?.dignity ?? "neutral") * 0.35 +
+      Math.min(100, sav6 * 2.4) * 0.35 +
+      Math.min(100, 35 + h6Rupas * 6) * 0.3,
+  );
 
-  // Pillar 5: Longevity & Endurance (H8 + Saturn)
+  // Pillar 5: Longevity Shield (8th & Saturn) — 15%
   const satRatio = findPlanetBala("Saturn")?.ratio ?? 1;
   const sav8 = savForHouse(8);
-  const p5 = clampPct((dignityScore(saturn.dignity) + clampPct(satRatio * 68) + sav8 * 2.2) / 3);
+  const p5 = clampPct(
+    dignityScore(saturn.dignity) * 0.3 + Math.min(100, satRatio * 52) * 0.4 + Math.min(100, sav8 * 2.1) * 0.3,
+  );
 
-  const score = clampPct(p1 * 0.26 + p2 * 0.22 + p3 * 0.18 + p4 * 0.18 + p5 * 0.16);
+  // Pillar 6: Shashtamsa (D6) Constitution — 10%
+  const d6 = chart.vargas?.D6;
+  const d6Mars = d6?.planets?.Mars ?? mars.sign;
+  const d6Sun = d6?.planets?.Sun ?? sun.sign;
+  const p6 = clampPct((dignityScore(mars.dignity) + dignityScore(sun.dignity)) / 2);
+
+  const score = clampPct(
+    p1 * 0.25 + p2 * 0.20 + p3 * 0.15 + p4 * 0.15 + p5 * 0.15 + p6 * 0.10,
+  );
   const tone = pctTone(score);
   const grade =
     score >= 80
@@ -362,38 +386,66 @@ export function computeHealthIndex(
   const pillars: HealthPillar[] = [
     {
       id: "lagna",
-      label: lang === "hi" ? "शारीरिक गठन (लग्न व लग्नेश)" : "Constitution & Stamina (Lagna)",
+      label: lang === "hi" ? "शारीरिक जीवनी शक्ति (लग्न)" : "Physical Vitality (Lagna)",
       score: p1,
+      weight: 25,
       tone: pctTone(p1),
-      detail: lang === "hi" ? `लग्नेश ${lagnaLord} भाव ${lagnaLordPos?.house ?? 1}, SAV ${lagnaSav}` : `${lagnaLord} in H${lagnaLordPos?.house ?? 1} · SAV ${lagnaSav}`,
+      detail:
+        lang === "hi"
+          ? `लग्नेश ${lagnaLord} (${llDig}) · षड्बल अनुपात ${llRatio.toFixed(2)} · H1 SAV ${lagnaSav}`
+          : `Lagna Lord ${lagnaLord} (${llDig}) · Shad Bala ratio ${llRatio.toFixed(2)} · H1 SAV ${lagnaSav}`,
     },
     {
       id: "prana",
-      label: lang === "hi" ? "प्राण व जीवन-ऊर्जा (सूर्य)" : "Vitality & Prana (Sun)",
+      label: lang === "hi" ? "प्रतिरक्षा और प्राण (सूर्य)" : "Immunity & Prana (Sun)",
       score: p2,
+      weight: 20,
       tone: pctTone(p2),
-      detail: lang === "hi" ? `सूर्य ${sun.sign} (भाव ${sun.house}) · बल ${sunRatio.toFixed(2)}×` : `Sun in ${sun.sign} (H${sun.house}) · Strength ${sunRatio.toFixed(2)}×`,
+      detail:
+        lang === "hi"
+          ? `सूर्य (${sun.dignity}) · षड्बल अनुपात ${sunRatio.toFixed(2)} · Sun BAV ${sunBav}`
+          : `Sun (${sun.dignity}) · Shad Bala ratio ${sunRatio.toFixed(2)} · Sun BAV ${sunBav}`,
     },
     {
       id: "mind",
-      label: lang === "hi" ? "मानसिक व प्रतिरक्षा बल (चन्द्र)" : "Mental Peace & Immunity (Moon)",
+      label: lang === "hi" ? "मानसिक लचीलापन (चन्द्र)" : "Mental Resilience (Moon)",
       score: p3,
+      weight: 15,
       tone: pctTone(p3),
-      detail: lang === "hi" ? `चन्द्र ${moon.sign} (भाव ${moon.house}) · बल ${moonRatio.toFixed(2)}×` : `Moon in ${moon.sign} (H${moon.house}) · Strength ${moonRatio.toFixed(2)}×`,
+      detail:
+        lang === "hi"
+          ? `चन्द्र (${moon.dignity}, ${phaseLabel}) · अनुपात ${moonRatio.toFixed(2)}`
+          : `Moon (${moon.dignity}, ${phaseLabel}) · ratio ${moonRatio.toFixed(2)}`,
     },
     {
       id: "resistance",
-      label: lang === "hi" ? "रोग प्रतिरोध व पाचन (भाव 6)" : "Disease Resistance (House 6)",
+      label: lang === "hi" ? "रोग प्रतिरोध (षष्ठ भाव)" : "Disease Resistance (6th House)",
       score: p4,
+      weight: 15,
       tone: pctTone(p4),
-      detail: lang === "hi" ? `भाव 6 SAV ${sav6} · मंगल ${mars.dignity}` : `H6 SAV ${sav6} · Mars ${mars.dignity}`,
+      detail:
+        lang === "hi"
+          ? `षष्ठेश ${sixthLord} भाव ${sixthLordPos?.house ?? 6} · H6 SAV ${sav6} · भाव बल ${h6Rupas.toFixed(1)} रूप`
+          : `6th Lord ${sixthLord} in H${sixthLordPos?.house ?? 6} · H6 SAV ${sav6} · Bhava Bala ${h6Rupas.toFixed(1)} Rupas`,
     },
     {
       id: "endurance",
-      label: lang === "hi" ? "दीर्घायु व सहनशक्ति (शनि/भाव 8)" : "Endurance & Recovery (Saturn/H8)",
+      label: lang === "hi" ? "दीर्घायु कवच (अष्टम व शनि)" : "Longevity Shield (8th & Saturn)",
       score: p5,
+      weight: 15,
       tone: pctTone(p5),
-      detail: lang === "hi" ? `भाव 8 SAV ${sav8} · शनि बल ${satRatio.toFixed(2)}×` : `H8 SAV ${sav8} · Saturn ${satRatio.toFixed(2)}×`,
+      detail:
+        lang === "hi"
+          ? `शनि अनुपात ${satRatio.toFixed(2)} · अष्टमेश ${eighthLord} · H8 SAV ${sav8}`
+          : `Saturn ratio ${satRatio.toFixed(2)} · 8th Lord ${eighthLord} · H8 SAV ${sav8}`,
+    },
+    {
+      id: "d6",
+      label: lang === "hi" ? "षष्टांश (D6) संविधान" : "Shashtamsa (D6) Constitution",
+      score: p6,
+      weight: 10,
+      tone: pctTone(p6),
+      detail: `D6 Mars: ${d6Mars} · Sun: ${d6Sun}`,
     },
   ];
 

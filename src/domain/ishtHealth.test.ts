@@ -58,13 +58,13 @@ describe("ishtHealth", () => {
     const en = computeHealthIndex(c, K, sd, "en");
     expect(en.score).toBeGreaterThanOrEqual(25);
     expect(en.score).toBeLessThanOrEqual(98);
-    expect(en.pillars).toHaveLength(5);
+    expect(en.pillars).toHaveLength(6);
     expect(en.prakriti).toBeTruthy();
     expect(en.watchAreas.length).toBeGreaterThan(0);
     expect(en.dailyHabits.length).toBeGreaterThan(0);
 
     const hi = computeHealthIndex(c, K, sd, "hi");
     expect(hi.summary).toContain("स्वास्थ्य सूचकांक");
-    expect(hi.pillars).toHaveLength(5);
+    expect(hi.pillars).toHaveLength(6);
   });
 });
