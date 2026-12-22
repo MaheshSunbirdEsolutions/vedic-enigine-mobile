@@ -178,7 +178,7 @@ export function ReportsTab({ kundli }: { kundli: Kundli }) {
                 {rep === "nak" && <NakshatraReport r={r} />}
                 {rep === "babynames" && <BabyNamesReport r={r} />}
                 {rep === "ishtdevata" && <IshtDevataReport r={r} chart={chart} />}
-                {rep === "healthindex" && <HealthIndexReport r={r} />}
+                {rep === "healthindex" && <HealthIndexReport r={r} chart={chart} />}
                 {rep === "ascendant" && <AscendantReport r={r} chart={chart} />}
                 {rep === "moonsign" && <MoonSignReport r={r} chart={chart} />}
                 {rep === "love" && <LoveHoroscopeReport r={r} chart={chart} />}
