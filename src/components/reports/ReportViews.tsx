@@ -1132,6 +1132,12 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
   const bhagyank = toDigit(kd.destiny_number ?? dest.number ?? 1);
   const namank = toDigit(kd.name_number ?? na.chaldean_number ?? 1);
   const chaldeanCompound = Number(kd.name_compound ?? na.chaldean_compound ?? 0);
+  const rawPlaces = typeof apt.places === "string" ? apt.places : undefined;
+  const rawTimes = typeof apt.times === "string" ? apt.times : undefined;
+  const rawHealth = typeof hc.health === "string" ? hc.health : undefined;
+  const rawCareer = typeof hc.career === "string" ? hc.career : undefined;
+  const rawDestinyCareer = typeof hc.destiny_career === "string" ? hc.destiny_career : undefined;
+
   return {
     lang,
     keyDetails: {
@@ -1146,6 +1152,7 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       pythagoreanCompound: Number(na.pythagorean_compound ?? 0),
       rulingPlanet: String(kd.ruling_planet ?? rad.planet ?? ""),
       destinyPlanet: String(kd.destiny_planet ?? dest.planet ?? ""),
+      namePlanet: String(kd.name_planet ?? na.planet ?? ""),
       friendlyNumbers: Array.isArray(kd.friendly_numbers) ? kd.friendly_numbers : [],
       neutralNumbers: Array.isArray(kd.neutral_numbers) ? kd.neutral_numbers : [],
       enemyNumbers: Array.isArray(kd.enemy_numbers) ? kd.enemy_numbers : [],
@@ -1153,10 +1160,11 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       avoidColors: splitArr(kd.avoid_colors),
       luckyDays: splitArr(kd.lucky_days),
       luckyDates: Array.isArray(kd.lucky_dates) ? kd.lucky_dates : [],
-      luckyGem: String(kd.lucky_gem ?? "—"),
-      luckyMetal: String(kd.lucky_metal ?? "—"),
+      luckyGem: String(kd.lucky_gem ?? fr.gem ?? "—"),
+      luckyMetal: String(kd.lucky_metal ?? fr.metal ?? "—"),
       luckyDirection: String(kd.direction ?? apt.direction ?? "—"),
       deity: String(kd.deity ?? fr.deity ?? "—"),
+      mantra: String(kd.mantra ?? fr.mantra ?? "—"),
     },
     radical: {
       number: mulank,
@@ -1171,6 +1179,8 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       dateCompound: bhagyank,
       planet: String(dest.planet ?? kd.destiny_planet ?? ""),
       summary: String(dest.summary ?? dest.synergy_with_radical ?? ""),
+      synergyWithRadical: typeof dest.synergy_with_radical === "string" ? dest.synergy_with_radical : undefined,
+      points: Array.isArray(dest.points) ? dest.points : [],
       mulankSynergy: String(dest.compatibility?.label ?? ""),
       mulankSynergyTone: toTone(dest.compatibility?.code),
     },
@@ -1194,29 +1204,39 @@ function normalizeNumerologyPayload(raw: NumerologyReportData | Json, lang: "en"
       verdictWithDestinyTone: toTone(na.vs_destiny?.code),
       overallTone: toTone(na.vs_radical?.code),
       guidance: String(na.verdict ?? na.summary ?? ""),
+      summary: typeof na.summary === "string" && na.summary !== na.verdict ? na.summary : undefined,
     },
     auspiciousPlaceTime: {
       directions: String(apt.direction ?? kd.direction ?? "—"),
+      destinyDirection: typeof apt.destiny_direction === "string" ? apt.destiny_direction : undefined,
       places: splitArr(apt.places),
+      placesText: rawPlaces,
       bestTimeOfDay: String(apt.times ?? "—"),
+      timesText: rawTimes,
       luckyDates: Array.isArray(apt.lucky_dates) ? apt.lucky_dates : [],
       favourableDays: splitArr(apt.lucky_days),
       favourableMonths: splitArr(apt.favourable_months),
     },
     healthCareer: {
       healthRisks: splitArr(hc.health),
-      healthAdvice: splitArr(hc.destiny_career),
+      healthAdvice: Array.isArray(hc.health_advice) ? hc.health_advice : [],
       careerFields: splitArr(hc.career),
       workStyle: String(hc.destiny_career ?? rad.summary ?? ""),
+      healthText: rawHealth,
+      careerText: rawCareer,
+      destinyCareerText: rawDestinyCareer && rawDestinyCareer !== rawCareer ? rawDestinyCareer : undefined,
     },
     fastsRemedies: {
       fastDay: String(fr.fast ?? "—"),
       fastPractice: String(fr.fast ?? ""),
       deity: String(fr.deity ?? kd.deity ?? "—"),
       mantra: String(fr.mantra ?? kd.mantra ?? "—"),
-      charities: Array.isArray(fr.remedies) ? fr.remedies : [],
+      gem: String(fr.gem ?? kd.lucky_gem ?? "—"),
+      metal: String(fr.metal ?? kd.lucky_metal ?? "—"),
+      charities: Array.isArray(fr.charities) ? fr.charities : [],
       remedies: Array.isArray(fr.remedies) ? fr.remedies : [],
     },
+    source: typeof raw.source === "string" ? raw.source : undefined,
   };
 }
 
@@ -1236,6 +1256,9 @@ export function NumerologyReport({
   const r = useMemo(() => normalizeNumerologyPayload(rawR, lang), [rawR, lang]);
   const kd = r.keyDetails;
   const na = r.nameAnalysis;
+  const apt = r.auspiciousPlaceTime;
+  const hc = r.healthCareer;
+  const fr = r.fastsRemedies;
   const show = (sec: NumSection) => section === "all" || section === sec;
   return (
     <View testID="numerology-report">
@@ -1258,27 +1281,33 @@ export function NumerologyReport({
       <StatRow>
         <Stat label={t("num_mulank")} value={`${kd.mulank} · ${kd.rulingPlanet}`} />
         <Stat label={t("num_bhagyank")} value={`${kd.bhagyank} · ${kd.destinyPlanet}`} />
-        <Stat label={t("num_namank")} value={`${kd.namank} (${kd.chaldeanCompound})`} />
+        <Stat label={t("num_namank")} value={`${kd.namank} (${kd.chaldeanCompound})`}>
+          {kd.namePlanet ? <Text variant="small">{kd.namePlanet}</Text> : null}
+        </Stat>
+        <Stat label={t("num_lucky_dates")} value={kd.luckyDates.join(", ") || "—"}>
+          <Text variant="small">{kd.luckyDirection}</Text>
+        </Stat>
       </StatRow>
 
       {show("key") && (
         <>
           <H2>{t("num_key_details")}</H2>
           <Block tone="accent" title={`${kd.name} · ${kd.dob}`}>
-            <LabelLine label={t("place")}>{kd.place}</LabelLine>
+            {kd.place && kd.place !== "—" ? <LabelLine label={t("place")}>{kd.place}</LabelLine> : null}
             <LabelLine label={t("num_ruling_planet")}>{kd.rulingPlanet}</LabelLine>
             <LabelLine label={t("num_destiny_planet")}>{kd.destinyPlanet}</LabelLine>
-            <LabelLine label={t("num_friendly")}>{kd.friendlyNumbers.join(", ")}</LabelLine>
-            <LabelLine label={t("num_neutral")}>{kd.neutralNumbers.join(", ")}</LabelLine>
-            <LabelLine label={t("num_enemy")}>{kd.enemyNumbers.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_colors")}>{kd.luckyColors.join(", ")}</LabelLine>
-            <LabelLine label={t("num_avoid_colors")}>{kd.avoidColors.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_days")}>{kd.luckyDays.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_dates")}>{kd.luckyDates.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_gem")}>{kd.luckyGem}</LabelLine>
-            <LabelLine label={t("num_lucky_metal")}>{kd.luckyMetal}</LabelLine>
             <LabelLine label={t("num_direction")}>{kd.luckyDirection}</LabelLine>
+            <LabelLine label={t("num_friendly")}>{kd.friendlyNumbers.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_neutral")}>{kd.neutralNumbers.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_enemy")}>{kd.enemyNumbers.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_lucky_days")}>{kd.luckyDays.join(", ") || "—"}</LabelLine>
+            <LabelLine label={t("num_lucky_colors")}>{kd.luckyColors.join(", ") || "—"}</LabelLine>
+            {kd.avoidColors.length > 0 ? <LabelLine label={t("num_avoid_colors")}>{kd.avoidColors.join(", ")}</LabelLine> : null}
+            <LabelLine label={t("num_lucky_gem")}>
+              {`${kd.luckyGem}${kd.luckyMetal && kd.luckyMetal !== "—" ? ` · ${kd.luckyMetal}` : ""}`}
+            </LabelLine>
             <LabelLine label={t("num_deity")}>{kd.deity}</LabelLine>
+            {kd.mantra && kd.mantra !== "—" ? <LabelLine label={t("num_mantra")}>{kd.mantra}</LabelLine> : null}
           </Block>
         </>
       )}
@@ -1287,18 +1316,18 @@ export function NumerologyReport({
         <>
           <H2>{t("num_radical")}</H2>
           <Block
-            tone="accent"
-            title={`${t("num_mulank")}: ${r.radical.number}`}
+            tone="good"
+            title={`${t("num_ruling_planet")}: ${r.radical.planet} · ${t("num_mulank")} ${r.radical.number}`}
             right={<Chip tone="accent" label={r.radical.planet} />}
           >
-            <Chips>
-              <Chip tone="neutral" label={`${t("num_compound")}: ${r.radical.dayCompound} → ${r.radical.number}`} />
-            </Chips>
             <P>{r.radical.summary}</P>
-            <H3>{t("num_strengths")}</H3>
             <Bullets items={r.radical.strengths} />
-            <H3>{t("num_cautions")}</H3>
-            <Bullets items={r.radical.cautions} />
+            {r.radical.cautions.length > 0 && (
+              <>
+                <H3>{t("num_cautions")}</H3>
+                <Bullets items={r.radical.cautions} />
+              </>
+            )}
           </Block>
         </>
       )}
@@ -1307,15 +1336,13 @@ export function NumerologyReport({
         <>
           <H2>{t("num_destiny")}</H2>
           <Block
-            tone="accent"
-            title={`${t("num_bhagyank")}: ${r.destiny.number}`}
-            right={<Chip tone="accent" label={r.destiny.planet} />}
+            tone={r.destiny.mulankSynergyTone === "good" ? "good" : r.destiny.mulankSynergyTone}
+            title={`${t("num_bhagyank")} ${r.destiny.number} (${r.destiny.planet})`}
+            right={r.destiny.mulankSynergy ? <Chip tone={r.destiny.mulankSynergyTone} label={r.destiny.mulankSynergy} /> : undefined}
           >
-            <Chips>
-              <Chip tone="neutral" label={`${t("num_compound")}: ${r.destiny.dateCompound} → ${r.destiny.number}`} />
-              <Chip tone={r.destiny.mulankSynergyTone} label={`${t("num_synergy_radical")}: ${r.destiny.mulankSynergy}`} />
-            </Chips>
             <P>{r.destiny.summary}</P>
+            {r.destiny.synergyWithRadical ? <Note>{r.destiny.synergyWithRadical}</Note> : null}
+            {r.destiny.points && r.destiny.points.length > 0 ? <Bullets items={r.destiny.points} /> : null}
           </Block>
         </>
       )}
@@ -1325,9 +1352,30 @@ export function NumerologyReport({
           <H2>{t("num_name")}</H2>
           <Block
             tone={na.overallTone}
-            title={`${t("num_namank")}: ${na.chaldeanSingle} (${na.chaldeanCompound})`}
+            title={`${na.name} · ${na.chaldeanSingle} (${na.chaldeanCompound})`}
             right={<Chip tone="accent" label={na.planet} />}
           >
+            <StatRow>
+              <Stat label={t("num_chaldean_sys")} value={String(na.chaldeanSingle)}>
+                <Text variant="small">{`${t("num_compound_total")}: ${na.chaldeanCompound}`}</Text>
+              </Stat>
+              <Stat label={t("num_pythagorean_sys")} value={String(na.pythagoreanSingle)}>
+                <Text variant="small">{`${t("num_compound_total")}: ${na.pythagoreanCompound}`}</Text>
+              </Stat>
+            </StatRow>
+            <Chips>
+              <Chip tone={na.verdictWithRadicalTone} label={`${t("num_synergy_radical")}: ${na.verdictWithRadical}`} />
+              <Chip tone={na.verdictWithDestinyTone} label={`${t("num_synergy_destiny")}: ${na.verdictWithDestiny}`} />
+            </Chips>
+            <P>{na.guidance}</P>
+            {na.summary ? <Note>{na.summary}</Note> : null}
+            {na.breakdown.length > 0 && (
+              <Chips>
+                {na.breakdown.map((lv, i) => (
+                  <Chip key={`${lv.char}-${i}`} tone="neutral" label={`${lv.char} = ${lv.chaldean}`} />
+                ))}
+              </Chips>
+            )}
             <TextField
               testID="numerology-name-input"
               label={t("num_test_name")}
@@ -1336,25 +1384,6 @@ export function NumerologyReport({
               placeholder="Mahesh"
               autoCapitalize="words"
             />
-            <Chips>
-              <Chip tone="accent" label={`${t("num_chaldean")}: ${na.chaldeanCompound} → ${na.chaldeanSingle}`} />
-              <Chip tone="neutral" label={`${t("num_pythagorean")}: ${na.pythagoreanCompound} → ${na.pythagoreanSingle}`} />
-            </Chips>
-            <Chips>
-              <Chip tone={na.verdictWithRadicalTone} label={`${t("num_synergy_radical")}: ${na.verdictWithRadical}`} />
-              <Chip tone={na.verdictWithDestinyTone} label={`${t("num_synergy_destiny")}: ${na.verdictWithDestiny}`} />
-            </Chips>
-            <P>{na.guidance}</P>
-            {na.breakdown.length > 0 && (
-              <>
-                <H3>{t("num_letter_breakdown")}</H3>
-                <Chips>
-                  {na.breakdown.map((lv, i) => (
-                    <Chip key={`${lv.char}-${i}`} tone="neutral" label={`${lv.char} = ${lv.chaldean}`} />
-                  ))}
-                </Chips>
-              </>
-            )}
           </Block>
         </>
       )}
@@ -1362,15 +1391,23 @@ export function NumerologyReport({
       {show("place_time") && (
         <>
           <H2>{t("num_place_time")}</H2>
-          <Block tone="good" title={t("num_place_time")}>
-            <LabelLine label={t("num_direction")}>{r.auspiciousPlaceTime.directions}</LabelLine>
-            <LabelLine label={t("num_best_time")}>{r.auspiciousPlaceTime.bestTimeOfDay}</LabelLine>
-            <LabelLine label={t("num_lucky_dates")}>{r.auspiciousPlaceTime.luckyDates.join(", ")}</LabelLine>
-            <LabelLine label={t("num_lucky_days")}>{r.auspiciousPlaceTime.favourableDays.join(", ")}</LabelLine>
-            <H3>{t("num_months")}</H3>
-            <Bullets items={r.auspiciousPlaceTime.favourableMonths} />
-            <H3>{t("num_places")}</H3>
-            <Bullets items={r.auspiciousPlaceTime.places} />
+          <Block tone="accent" title={`${t("num_places_head")} · ${apt.directions}`}>
+            {apt.placesText ? <P>{apt.placesText}</P> : <Bullets items={apt.places} />}
+            <Note>
+              {`${t("num_direction")}: ${apt.directions}${apt.destinyDirection ? ` (${t("num_bhagyank")}: ${apt.destinyDirection})` : ""}`}
+            </Note>
+          </Block>
+          <Block tone="accent" title={t("num_times_head")}>
+            <P>{apt.timesText || apt.bestTimeOfDay}</P>
+            <Note>
+              {`${t("num_lucky_days")}: ${apt.favourableDays.join(", ")} · ${t("num_lucky_dates")}: ${apt.luckyDates.join(", ")}`}
+            </Note>
+            {apt.favourableMonths.length > 0 && (
+              <>
+                <H3>{t("num_months")}</H3>
+                <Bullets items={apt.favourableMonths} />
+              </>
+            )}
           </Block>
         </>
       )}
@@ -1378,14 +1415,19 @@ export function NumerologyReport({
       {show("health_career") && (
         <>
           <H2>{t("num_health_career")}</H2>
-          <Block tone="neutral" title={t("num_health_career")}>
-            <LabelLine label={t("num_work_style")}>{r.healthCareer.workStyle}</LabelLine>
-            <H3>{t("num_health_watch")}</H3>
-            <Bullets items={r.healthCareer.healthRisks} />
-            <H3>{t("num_health_tips")}</H3>
-            <Bullets items={r.healthCareer.healthAdvice} />
-            <H3>{t("num_careers")}</H3>
-            <Bullets items={r.healthCareer.careerFields} />
+          <Block tone="accent" title={t("num_health_head")}>
+            {hc.healthText ? <P>{hc.healthText}</P> : <Bullets items={hc.healthRisks} />}
+            {hc.healthAdvice.length > 0 && (
+              <>
+                <H3>{t("num_health_tips")}</H3>
+                <Bullets items={hc.healthAdvice} />
+              </>
+            )}
+          </Block>
+          <Block tone="accent" title={t("num_career_head")}>
+            {hc.careerText ? <P>{hc.careerText}</P> : <Bullets items={hc.careerFields} />}
+            {hc.destinyCareerText ? <Note>{`${t("num_bhagyank")}: ${hc.destinyCareerText}`}</Note> : null}
+            {!hc.careerText && hc.workStyle ? <LabelLine label={t("num_work_style")}>{hc.workStyle}</LabelLine> : null}
             <Note>{t("health_disclaimer")}</Note>
           </Block>
         </>
@@ -1394,20 +1436,24 @@ export function NumerologyReport({
       {show("remedies") && (
         <>
           <H2>{t("num_fasts_remedies")}</H2>
-          <Block tone="good" title={t("num_fasts_remedies")}>
-            <Chips>
-              <Chip tone="accent" label={`${t("num_fast_day")}: ${r.fastsRemedies.fastDay}`} />
-              <Chip tone="neutral" label={r.fastsRemedies.deity} />
-            </Chips>
-            <LabelLine label={t("num_mantra")}>{r.fastsRemedies.mantra}</LabelLine>
-            <P>{r.fastsRemedies.fastPractice}</P>
-            <H3>{t("num_charity")}</H3>
-            <Bullets items={r.fastsRemedies.charities} />
-            <H3>{t("num_remedy_list")}</H3>
-            <Bullets items={r.fastsRemedies.remedies} />
+          <Block tone="good" title={t("num_recommended_fast")}>
+            <P>{fr.fastPractice || fr.fastDay}</P>
+            <LabelLine label={t("num_deity")}>{fr.deity}</LabelLine>
+            <LabelLine label={t("num_mantra")}>{fr.mantra}</LabelLine>
+            <LabelLine label={t("num_lucky_gem")}>{fr.gem ?? kd.luckyGem}</LabelLine>
+            <LabelLine label={t("num_lucky_metal")}>{fr.metal ?? kd.luckyMetal}</LabelLine>
+            {fr.charities.length > 0 && (
+              <>
+                <H3>{t("num_charity")}</H3>
+                <Bullets items={fr.charities} />
+              </>
+            )}
+            <H3>{t("num_remedies_head")}</H3>
+            <Bullets items={fr.remedies} />
           </Block>
         </>
       )}
+      <Note>{r.source || t("num_source_note")}</Note>
     </View>
   );
 }

@@ -6,7 +6,7 @@ import type { Translator } from "@/i18n/translate";
 import type { ChartStyle } from "@/state/preferences";
 import { buildBrihatBodyHtml } from "./brihatReportHtml";
 import {
-  evaluateKaalSarpParihara, evaluateMangalDoshaParihara, evaluateMatchParihara,
+  evaluateKaalSarpParihara, evaluateMangalDoshaParihara,
 } from "./doshaCancellations";
 import type {
   AscendantReportData, BrihatKundliData, CareerHoroscopeData, KeyPointsData, LoveHoroscopeData,
@@ -306,24 +306,8 @@ export function createStandaloneFormatters(k: ReportHtmlKit) {
     const chart = (data?.chart ?? data) as Chart;
     const mangal = evaluateMangalDoshaParihara(chart, tr.lang);
     const ks = evaluateKaalSarpParihara(chart, tr.lang);
-    const oppIdx = chart.planets.Moon.sign_index % 12;
-    const match = evaluateMatchParihara(
-      chart.planets.Moon.sign,
-      chart.planets.Moon.nakshatra.name,
-      chart.planets.Moon.nakshatra.pada,
-      chart.houses[oppIdx]?.sign ?? "Aries",
-      "Ashwini",
-      1,
-      tr.lang,
-    );
     return `${h2(tr.t("parihara_mangal"))}<div class="card"><div class="card-head"><strong>${esc(mangal.summary)}</strong>${tag(mangal.status)}</div>${bullets(mangal.reasons)}</div>
-      ${h2(tr.t("parihara_kaalsarp"))}<div class="card"><div class="card-head"><strong>${esc(ks.summary)}</strong>${tag(ks.status)}</div>${bullets(ks.reasons)}</div>
-      ${h2(tr.t("parihara_match"))}<div class="card">
-        ${labelLine(tr.t("bhakoot_dosha"), match.bhakootReason)}
-        ${labelLine(tr.t("nadi_dosha"), match.nadiReason)}
-        ${labelLine(tr.t("parihara_yoni"), `${match.yoni.yoniA} ↔ ${match.yoni.yoniB}: ${match.yoni.score}/${match.yoni.max}`)}
-        ${labelLine(tr.t("parihara_vashya"), `${match.vashya.groupA} ↔ ${match.vashya.groupB}: ${match.vashya.score}/${match.vashya.max}`)}
-      </div>`;
+      ${h2(tr.t("parihara_kaalsarp"))}<div class="card"><div class="card-head"><strong>${esc(ks.summary)}</strong>${tag(ks.status)}</div>${bullets(ks.reasons)}</div>`;
   }
 
   function brihatBody(data: Json, tr: Translator, style: ChartStyle = "north"): string {

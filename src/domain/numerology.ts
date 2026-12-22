@@ -836,6 +836,7 @@ export type NumerologyReportData = {
     pythagoreanCompound: number;
     rulingPlanet: string;
     destinyPlanet: string;
+    namePlanet?: string;
     friendlyNumbers: NumDigit[];
     neutralNumbers: NumDigit[];
     enemyNumbers: NumDigit[];
@@ -847,6 +848,7 @@ export type NumerologyReportData = {
     luckyMetal: string;
     luckyDirection: string;
     deity: string;
+    mantra?: string;
   };
   radical: {
     number: NumDigit;
@@ -861,32 +863,43 @@ export type NumerologyReportData = {
     dateCompound: number;
     planet: string;
     summary: string;
+    synergyWithRadical?: string;
+    points?: string[];
     mulankSynergy: string;
     mulankSynergyTone: NumTone;
   };
-  nameAnalysis: NameAnalysisResult;
+  nameAnalysis: NameAnalysisResult & { summary?: string };
   auspiciousPlaceTime: {
     directions: string;
+    destinyDirection?: string;
     places: string[];
+    placesText?: string;
     luckyDates: number[];
     favourableDays: string[];
     favourableMonths: string[];
     bestTimeOfDay: string;
+    timesText?: string;
   };
   healthCareer: {
     healthRisks: string[];
     healthAdvice: string[];
     careerFields: string[];
     workStyle: string;
+    healthText?: string;
+    careerText?: string;
+    destinyCareerText?: string;
   };
   fastsRemedies: {
     fastDay: string;
     fastPractice: string;
     mantra: string;
     deity: string;
+    gem?: string;
+    metal?: string;
     charities: string[];
     remedies: string[];
   };
+  source?: string;
 };
 
 export function computeNumerologyReport(
@@ -930,6 +943,7 @@ export function computeNumerologyReport(
       pythagoreanCompound: nameAnalysis.pythagoreanCompound,
       rulingPlanet: rp.planet[lang],
       destinyPlanet: dp.planet[lang],
+      namePlanet: nameAnalysis.planet,
       friendlyNumbers: rp.friendly,
       neutralNumbers: rp.neutral,
       enemyNumbers: rp.enemy,
@@ -941,6 +955,7 @@ export function computeNumerologyReport(
       luckyMetal: rp.metal[lang],
       luckyDirection: rp.direction[lang],
       deity: rp.deity[lang],
+      mantra: rp.mantra,
     },
     radical: {
       number: mulank,
@@ -955,6 +970,7 @@ export function computeNumerologyReport(
       dateCompound,
       planet: dp.planet[lang],
       summary: dp.destinySummary[lang],
+      points: dp.strengths[lang],
       mulankSynergy: synergy.label,
       mulankSynergyTone: synergy.tone,
     },
@@ -964,6 +980,7 @@ export function computeNumerologyReport(
         rp.direction[lang] === dp.direction[lang]
           ? rp.direction[lang]
           : `${rp.direction[lang]} / ${dp.direction[lang]}`,
+      destinyDirection: dp.direction[lang],
       places: combinedPlaces,
       luckyDates: combinedDates,
       favourableDays: combinedDays,
@@ -981,8 +998,13 @@ export function computeNumerologyReport(
       fastPractice: rp.fastPractice[lang],
       mantra: rp.mantra,
       deity: rp.deity[lang],
+      gem: rp.gem[lang],
+      metal: rp.metal[lang],
       charities: combinedCharities,
       remedies: combinedRemedies,
     },
+    source: lang === "hi"
+      ? "वैदिक एवं चाल्डियन अंक ज्योतिष (मूलांक, भाग्यांक एवं नामांक पद्धति)"
+      : "Vedic & Chaldean Numerology (Mulank, Bhagyank & Namank system)",
   };
 }
